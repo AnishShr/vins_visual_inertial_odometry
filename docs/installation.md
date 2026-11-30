@@ -58,7 +58,7 @@ come with ROS Noetic.
 ./setup_workspace.py --config setup.yaml sources
 ```
 
-It runs `git submodule update --init`, then applies `catkin_ws/src/jackal_vio/patches/` to LET-NET2 in this order and
+It runs `git submodule update --init`, then applies `catkin_ws/src/stereo_vio/patches/` to LET-NET2 in this order and
 copies the model:
 
 | patch | what it does |
@@ -73,9 +73,9 @@ By hand:
 ```bash
 git submodule update --init
 cd catkin_ws/src/LET-NET2
-git apply ../jackal_vio/patches/letvins_ros1.patch ../jackal_vio/patches/letvins_loop_fusion.patch \
-  ../jackal_vio/patches/letvins_noetic.patch
-cp ../jackal_vio/models/letnet2_desc.onnx weight/
+git apply ../stereo_vio/patches/letvins_ros1.patch ../stereo_vio/patches/letvins_loop_fusion.patch \
+  ../stereo_vio/patches/letvins_noetic.patch
+cp ../stereo_vio/models/letnet2_desc.onnx weight/
 cd ../../..
 ```
 
@@ -108,17 +108,16 @@ its headers and `libonnxruntime.so` in one folder, passed to CMake as `-DONNXRUN
    ldd <folder>/lib/libonnxruntime_providers_cuda.so | grep "not found"     # no output: ready
    ```
 
-   Then choose the GPU in the config (`let_device: "cuda"`, see [configuration.md](configuration.md)).
+   LET-NET2 uses the GPU by default (`let_device: "cuda"`, see [configuration.md](configuration.md)).
 
 ### What was done on the Jackal laptop
 
-ONNX Runtime **1.22.0, GPU build**. The GitHub release download returned 404 (2026-11-30:
-github.com/microsoft/onnxruntime answered 404 for everything), so the same build was taken from **NuGet**. On the
-Jackal laptop the workspace was then in `~/jackal_vio` (the same layout as this repository: `catkin_ws/` and the ONNX
-Runtime folder side by side); with this repository, run it in the repository's folder instead:
+ONNX Runtime **1.22.0, GPU build**, next to `catkin_ws/` in the repository's folder. The GitHub release download
+returned 404 (2026-11-30: github.com/microsoft/onnxruntime answered 404 for everything), so the same build was taken
+from **NuGet**:
 
 ```bash
-cd ~/jackal_vio
+cd ~/vins_visual_inertial_odometry        # the repository
 wget -O ort.nupkg https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.linux/1.22.0/microsoft.ml.onnxruntime.gpu.linux.1.22.0.nupkg
 python3 -m zipfile -e ort.nupkg ort_tmp     # a .nupkg is a zip (227 MB)
 ORT=onnxruntime-linux-x64-gpu-1.22.0 && mkdir -p $ORT/include $ORT/lib
@@ -135,14 +134,14 @@ reports whether the GPU libraries are found. The library needs glibc 2.27 and GL
 Then the workspace was built with that folder (`export PATH=/usr/bin:$PATH` first, see troubleshooting):
 
 ```bash
-cd ~/jackal_vio/catkin_ws
+cd ~/vins_visual_inertial_odometry/catkin_ws
 catkin config --cmake-args -DCMAKE_BUILD_TYPE=Release -DENABLE_ARUCO_TAGS=OFF \
-  -DONNXRUNTIME_ROOTDIR=$HOME/jackal_vio/onnxruntime-linux-x64-gpu-1.22.0
-catkin build ov_msckf let_vins loop_fusion jackal_vio
+  -DONNXRUNTIME_ROOTDIR=$HOME/vins_visual_inertial_odometry/onnxruntime-linux-x64-gpu-1.22.0
+catkin build ov_msckf let_vins loop_fusion stereo_vio
 ```
 
-LET-VINS ran with LET-NET2 on the CPU first (`let_device: "cpu"`, the default). The check and the fixes for running it
-on the RTX 3080:
+LET-VINS first ran with LET-NET2 on the CPU (`let_device: "cpu"`, then the default; now the default is `"cuda"`).
+The check and the fixes for running it on the RTX 3080:
 
 ```bash
 ldd onnxruntime-linux-x64-gpu-1.22.0/lib/libonnxruntime_providers_cuda.so | grep "not found"
@@ -152,7 +151,7 @@ export LD_LIBRARY_PATH=/usr/local/cuda-12.4/lib64:$LD_LIBRARY_PATH      # in the
 sudo apt install libcudnn9-cuda-12
 ```
 
-and `let_device: "cuda"` in `catkin_ws/src/jackal_vio/config/letvins.yaml`. The run's log then says
+with `let_device: "cuda"` in `catkin_ws/src/stereo_vio/config/letvins.yaml` (the default). The run's log then says
 `LET-NET2 model ... on cuda`, and `nvidia-smi` lists `let_vins_node`.
 
 ## 6. Build (`build`)
@@ -171,7 +170,7 @@ cd catkin_ws
 catkin init
 catkin config --extend /opt/ros/noetic --cmake-args -DCMAKE_BUILD_TYPE=Release -DENABLE_ARUCO_TAGS=OFF \
   -DONNXRUNTIME_ROOTDIR=$(cd .. && pwd)/onnxruntime-linux-x64-gpu-1.22.0
-catkin build ov_msckf let_vins loop_fusion jackal_vio
+catkin build ov_msckf let_vins loop_fusion stereo_vio
 ```
 
 `ENABLE_ARUCO_TAGS=OFF`: OpenVINS without OpenCV contrib (the config has `use_aruco: false`). `catkin build` of these
@@ -184,8 +183,8 @@ needed.
 git pull && git submodule update --init
 ```
 
-- Changes to `jackal_vio`'s launch files, configs or scripts: nothing to rebuild; they are read at each launch.
+- Changes to `stereo_vio`'s launch files, configs or scripts: nothing to rebuild; they are read at each launch.
 - Changes to the patches: `setup_workspace.py sources` stops and says so. Reset LET-NET2 (README, "Third-party code"),
   then run `sources build`.
-- Your own config edits (e.g. `let_device: "cuda"`) are files in git: `git stash` before pulling and `git stash pop`
+- Your own config edits (e.g. `let_device: "cpu"`) are files in git: `git stash` before pulling and `git stash pop`
   after, or commit them.

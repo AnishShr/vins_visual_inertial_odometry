@@ -9,13 +9,13 @@ prefix, finds Boost's (and OpenCV's, Ceres's) CMake files through `/lib` and com
 
 ```bash
 export PATH=/usr/bin:$PATH
-cd catkin_ws && catkin clean -y && catkin build ov_msckf let_vins loop_fusion jackal_vio
+cd catkin_ws && catkin clean -y && catkin build ov_msckf let_vins loop_fusion stereo_vio
 ```
 
 `catkin clean` is needed once: the CMake cache keeps the wrong paths. For good, fix the line in `~/.bashrc` (or
 `~/.profile`) that puts `/bin` first.
 
-### `ROS_MASTER_URI ... is not this machine` (replay.launch)
+### `ROS_MASTER_URI ... is not this machine` (compare.launch)
 
 On purpose: a replay must run on a roscore of its own, or the bag's `/tf`, `/clock` and odometry go onto the Jackal's
 roscore. `export ROS_MASTER_URI=http://localhost:11311 ROS_IP=127.0.0.1` in that terminal.
@@ -25,17 +25,18 @@ roscore. `export ROS_MASTER_URI=http://localhost:11311 ROS_IP=127.0.0.1` in that
 The launch didn't get `vio:=`. Write it exactly as `vio:=openvins` (`:=`, no spaces). A command split over lines with
 `\` followed by a space loses everything after that line.
 
-### LET-VINS runs on the CPU although the GPU was chosen
-
-`let_device` is `"cpu"`: check `grep let_device data/runs/<run>/letvins.yaml`. A `git pull`, a `git checkout` of the
-config or a new copy of the package resets the file to the repository's version. See
-[configuration.md](configuration.md#cpu-or-gpu-for-let-net2).
-
 ### LET-VINS stops at start with an ONNX Runtime CUDA error
 
-A GPU library is missing: `ldd onnxruntime-linux-x64-gpu-1.22.0/lib/libonnxruntime_providers_cuda.so | grep "not found"`.
-CUDA libraries: `export LD_LIBRARY_PATH=/usr/local/cuda-12.4/lib64:$LD_LIBRARY_PATH`. cuDNN 9:
-`sudo apt install libcudnn9-cuda-12`. Or use `let_device: "cpu"`.
+LET-NET2 runs on the GPU by default (`let_device: "cuda"`), and a GPU library is missing:
+`ldd onnxruntime-linux-x64-gpu-1.22.0/lib/libonnxruntime_providers_cuda.so | grep "not found"`. CUDA libraries:
+`export LD_LIBRARY_PATH=/usr/local/cuda-12.4/lib64:$LD_LIBRARY_PATH`. cuDNN 9: `sudo apt install libcudnn9-cuda-12`.
+Or run LET-NET2 on the CPU: `let_device: "cpu"` in `config/letvins.yaml`
+([configuration.md](configuration.md#cpu-or-gpu-for-let-net2)).
+
+### LET-VINS runs on the CPU, not the GPU
+
+`let_device` is `"cpu"`: check `grep let_device data/runs/<run>/letvins.yaml`. A local edit of
+`config/letvins.yaml` sets it; `git diff catkin_ws/src/stereo_vio/config/letvins.yaml` shows it.
 
 ### The ONNX Runtime download fails (404)
 

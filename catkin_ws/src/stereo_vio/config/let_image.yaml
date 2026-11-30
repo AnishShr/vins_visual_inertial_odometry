@@ -1,0 +1,8 @@
+# let_image_node (OpenVINS with front_end:=let): LET-NET2's map of each camera image, for stock OpenVINS.
+# Loaded as the node's private parameters; the launch adds input_topics, output_prefix and timing_path.
+model: $(find let_vins)/../../../weight/letnet2_desc.onnx  # LET-NET2/weight (stereo_vio/models/letnet2_desc.onnx)
+device: cuda      # cuda (the GPU: needs CUDA 12 + cuDNN 9, docs/configuration.md) | cpu
+threads: 4        # ONNX Runtime CPU threads, for device cpu (0: its default, all cores)
+output: gray      # gray (BGR2GRAY of the 3-channel map) | mean | c0 | c1 | c2 | bgr
+warmup_width: 0   # 0: no warm-up run before subscribing (the first image pays for it)
+warmup_height: 0

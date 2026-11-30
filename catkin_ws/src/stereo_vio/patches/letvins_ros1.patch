@@ -1,4 +1,4 @@
-jackal_vio letvins_ros1.patch, for linyicheng1/LET-NET2 4713802 (VINS/VINS-Fusion): LET-VINS (LET-NET2 + VINS-Fusion)
+letvins_ros1.patch, for linyicheng1/LET-NET2 4713802 (VINS/VINS-Fusion): LET-VINS (LET-NET2 + VINS-Fusion)
 as the ROS Noetic (catkin) package let_vins, with LET-NET2 in ONNX Runtime instead of its TensorRT engines.
 - vins_estimator -> package let_vins: let_vins_node (the estimator) and let_image_node (LET-NET2's maps as images, for
   OpenVINS with front_end let). flow_type 0 = KLT on the images (plain VINS-Fusion), 2 = KLT on LET-NET2's maps.
@@ -14,13 +14,13 @@ diff --git a/VINS/VINS-Fusion/loop_fusion/CATKIN_IGNORE b/VINS/VINS-Fusion/loop_
 new file mode 100644
 index 0000000..e69de29
 diff --git a/VINS/VINS-Fusion/vins_estimator/CMakeLists.txt b/VINS/VINS-Fusion/vins_estimator/CMakeLists.txt
-index 38d5805..d4636c5 100644
+index 38d5805..372111e 100644
 --- a/VINS/VINS-Fusion/vins_estimator/CMakeLists.txt
 +++ b/VINS/VINS-Fusion/vins_estimator/CMakeLists.txt
 @@ -1,8 +1,12 @@
-+# jackal_vio patch letvins_ros1.patch: LET-VINS on ROS Noetic (catkin), package let_vins. The TensorRT/CUDA setup is
++# letvins_ros1.patch: LET-VINS on ROS Noetic (catkin), package let_vins. The TensorRT/CUDA setup is
 +# gone: LET-NET2 runs in ONNX Runtime (CPU or CUDA, the config's let_device), from the model weight/letnet2_desc.onnx
-+# (LET-NET2's weight/letnet2.pth exported to ONNX; jackal_vio/models/letnet2_desc.onnx).
++# (LET-NET2's weight/letnet2.pth exported to ONNX; stereo_vio/models/letnet2_desc.onnx).
  cmake_minimum_required(VERSION 2.8.3)
 -project(vins)
 +project(let_vins)
@@ -200,14 +200,14 @@ index 38d5805..d4636c5 100644
 +add_executable(let_image_node src/let_image_main.cpp src/featureTracker/let_net.cpp)
 +target_link_libraries(let_image_node ${catkin_LIBRARIES} ${OpenCV_LIBS} ${ONNXRUNTIME_LIB})
 diff --git a/VINS/VINS-Fusion/vins_estimator/package.xml b/VINS/VINS-Fusion/vins_estimator/package.xml
-index 93df9c2..fbfd21c 100644
+index 93df9c2..b9531cb 100644
 --- a/VINS/VINS-Fusion/vins_estimator/package.xml
 +++ b/VINS/VINS-Fusion/vins_estimator/package.xml
 @@ -1,60 +1,22 @@
  <?xml version="1.0"?>
 -<package>
 -  <name>vins</name>
-+<!-- jackal_vio patch letvins_ros1.patch: LET-VINS on ROS Noetic. The non-ROS dependencies: OpenCV, Ceres, Eigen (apt) and
++<!-- letvins_ros1.patch: LET-VINS on ROS Noetic. The non-ROS dependencies: OpenCV, Ceres, Eigen (apt) and
 +     ONNX Runtime (-DONNXRUNTIME_ROOTDIR). -->
 +<package format="2">
 +  <name>let_vins</name>
@@ -294,7 +294,7 @@ index 05bf448..507fab6 100644
      
      if(MULTIPLE_THREAD)  
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/estimator/feature_manager.h b/VINS/VINS-Fusion/vins_estimator/src/estimator/feature_manager.h
-index f60927e..9594042 100644
+index f60927e..43791cd 100644
 --- a/VINS/VINS-Fusion/vins_estimator/src/estimator/feature_manager.h
 +++ b/VINS/VINS-Fusion/vins_estimator/src/estimator/feature_manager.h
 @@ -19,8 +19,7 @@ using namespace std;
@@ -303,7 +303,7 @@ index f60927e..9594042 100644
  
 -#include <ros/console.h>
 -#include <ros/assert.h>
-+#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (jackal_vio letvins_ros1.patch)
++#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (letvins_ros1.patch)
  
  #include "parameters.h"
  #include "../utility/tic_toc.h"
@@ -438,7 +438,7 @@ index 5529fee..691a168 100644
      fsSettings["image0_topic"] >> IMAGE0_TOPIC;
      fsSettings["image1_topic"] >> IMAGE1_TOPIC;
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/estimator/parameters.h b/VINS/VINS-Fusion/vins_estimator/src/estimator/parameters.h
-index b9f0637..2ba0a00 100644
+index b9f0637..21e4bdf 100644
 --- a/VINS/VINS-Fusion/vins_estimator/src/estimator/parameters.h
 +++ b/VINS/VINS-Fusion/vins_estimator/src/estimator/parameters.h
 @@ -9,7 +9,7 @@
@@ -446,7 +446,7 @@ index b9f0637..2ba0a00 100644
  #pragma once
  
 -#include <ros/ros.h>
-+#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (jackal_vio letvins_ros1.patch)
++#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (letvins_ros1.patch)
  #include <vector>
  #include <eigen3/Eigen/Dense>
  #include "../utility/utility.h"
@@ -487,7 +487,7 @@ index b9f0637..2ba0a00 100644
  #define OP_FLOW 0
  #define LEARNED_FLOW 1
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/factor/imu_factor.h b/VINS/VINS-Fusion/vins_estimator/src/factor/imu_factor.h
-index 9fe3ce0..31492e6 100644
+index 9fe3ce0..26fe070 100644
 --- a/VINS/VINS-Fusion/vins_estimator/src/factor/imu_factor.h
 +++ b/VINS/VINS-Fusion/vins_estimator/src/factor/imu_factor.h
 @@ -8,7 +8,7 @@
@@ -495,12 +495,12 @@ index 9fe3ce0..31492e6 100644
  
  #pragma once
 -#include <ros/assert.h>
-+#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (jackal_vio letvins_ros1.patch)
++#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (letvins_ros1.patch)
  #include <iostream>
  #include <eigen3/Eigen/Dense>
  
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/factor/initial_bias_factor.h b/VINS/VINS-Fusion/vins_estimator/src/factor/initial_bias_factor.h
-index 0758a1e..9018171 100644
+index 0758a1e..71c9f08 100644
 --- a/VINS/VINS-Fusion/vins_estimator/src/factor/initial_bias_factor.h
 +++ b/VINS/VINS-Fusion/vins_estimator/src/factor/initial_bias_factor.h
 @@ -11,7 +11,7 @@
@@ -508,12 +508,12 @@ index 0758a1e..9018171 100644
  #pragma once
  
 -#include <ros/assert.h>
-+#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (jackal_vio letvins_ros1.patch)
++#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (letvins_ros1.patch)
  #include <ceres/ceres.h>
  #include <Eigen/Dense>
  #include "../utility/utility.h"
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/factor/initial_pose_factor.h b/VINS/VINS-Fusion/vins_estimator/src/factor/initial_pose_factor.h
-index 47bd91c..4f1b2d5 100644
+index 47bd91c..b7120be 100644
 --- a/VINS/VINS-Fusion/vins_estimator/src/factor/initial_pose_factor.h
 +++ b/VINS/VINS-Fusion/vins_estimator/src/factor/initial_pose_factor.h
 @@ -11,7 +11,7 @@
@@ -521,12 +521,12 @@ index 47bd91c..4f1b2d5 100644
  #pragma once
  
 -#include <ros/assert.h>
-+#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (jackal_vio letvins_ros1.patch)
++#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (letvins_ros1.patch)
  #include <ceres/ceres.h>
  #include <Eigen/Dense>
  #include "../utility/utility.h"
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/factor/marginalization_factor.h b/VINS/VINS-Fusion/vins_estimator/src/factor/marginalization_factor.h
-index b0fc1f9..4ed5b27 100644
+index b0fc1f9..4cad8be 100644
 --- a/VINS/VINS-Fusion/vins_estimator/src/factor/marginalization_factor.h
 +++ b/VINS/VINS-Fusion/vins_estimator/src/factor/marginalization_factor.h
 @@ -9,8 +9,7 @@
@@ -535,12 +535,12 @@ index b0fc1f9..4ed5b27 100644
  
 -#include <ros/ros.h>
 -#include <ros/console.h>
-+#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (jackal_vio letvins_ros1.patch)
++#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (letvins_ros1.patch)
  #include <cstdlib>
  #include <pthread.h>
  #include <ceres/ceres.h>
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/factor/projectionOneFrameTwoCamFactor.h b/VINS/VINS-Fusion/vins_estimator/src/factor/projectionOneFrameTwoCamFactor.h
-index 94d88fa..186dfa8 100644
+index 94d88fa..898de08 100644
 --- a/VINS/VINS-Fusion/vins_estimator/src/factor/projectionOneFrameTwoCamFactor.h
 +++ b/VINS/VINS-Fusion/vins_estimator/src/factor/projectionOneFrameTwoCamFactor.h
 @@ -11,7 +11,7 @@
@@ -548,12 +548,12 @@ index 94d88fa..186dfa8 100644
  #pragma once
  
 -#include <ros/assert.h>
-+#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (jackal_vio letvins_ros1.patch)
++#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (letvins_ros1.patch)
  #include <ceres/ceres.h>
  #include <Eigen/Dense>
  #include "../utility/utility.h"
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/factor/projectionTwoFrameOneCamFactor.h b/VINS/VINS-Fusion/vins_estimator/src/factor/projectionTwoFrameOneCamFactor.h
-index a7650a1..8305f83 100644
+index a7650a1..430a755 100644
 --- a/VINS/VINS-Fusion/vins_estimator/src/factor/projectionTwoFrameOneCamFactor.h
 +++ b/VINS/VINS-Fusion/vins_estimator/src/factor/projectionTwoFrameOneCamFactor.h
 @@ -11,7 +11,7 @@
@@ -561,12 +561,12 @@ index a7650a1..8305f83 100644
  #pragma once
  
 -#include <ros/assert.h>
-+#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (jackal_vio letvins_ros1.patch)
++#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (letvins_ros1.patch)
  #include <ceres/ceres.h>
  #include <Eigen/Dense>
  #include "../utility/utility.h"
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/factor/projectionTwoFrameTwoCamFactor.h b/VINS/VINS-Fusion/vins_estimator/src/factor/projectionTwoFrameTwoCamFactor.h
-index fb6220b..88be284 100644
+index fb6220b..5a49662 100644
 --- a/VINS/VINS-Fusion/vins_estimator/src/factor/projectionTwoFrameTwoCamFactor.h
 +++ b/VINS/VINS-Fusion/vins_estimator/src/factor/projectionTwoFrameTwoCamFactor.h
 @@ -11,7 +11,7 @@
@@ -574,12 +574,12 @@ index fb6220b..88be284 100644
  #pragma once
  
 -#include <ros/assert.h>
-+#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (jackal_vio letvins_ros1.patch)
++#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (letvins_ros1.patch)
  #include <ceres/ceres.h>
  #include <Eigen/Dense>
  #include "../utility/utility.h"
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/factor/projection_factor.h b/VINS/VINS-Fusion/vins_estimator/src/factor/projection_factor.h
-index 952cecc..483fc80 100644
+index 952cecc..2924cbb 100644
 --- a/VINS/VINS-Fusion/vins_estimator/src/factor/projection_factor.h
 +++ b/VINS/VINS-Fusion/vins_estimator/src/factor/projection_factor.h
 @@ -9,7 +9,7 @@
@@ -587,7 +587,7 @@ index 952cecc..483fc80 100644
  #pragma once
  
 -#include <ros/assert.h>
-+#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (jackal_vio letvins_ros1.patch)
++#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (letvins_ros1.patch)
  #include <ceres/ceres.h>
  #include <Eigen/Dense>
  #include "../utility/utility.h"
@@ -1184,13 +1184,13 @@ index 0000000..94721e5
 +}
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/featureTracker/let_net.h b/VINS/VINS-Fusion/vins_estimator/src/featureTracker/let_net.h
 new file mode 100644
-index 0000000..13a41b5
+index 0000000..44608c0
 --- /dev/null
 +++ b/VINS/VINS-Fusion/vins_estimator/src/featureTracker/let_net.h
 @@ -0,0 +1,32 @@
 +// letvins_ros1.patch: LET-NET2's feature map through ONNX Runtime, in place of sparse_flow.hpp's TensorRT
 +// LETFlowInfer (its TensorRT engines aren't published).
-+// The model is LET-NET2/weight/letnet2.pth exported to ONNX (jackal_vio/models/letnet2_desc.onnx):
++// The model is LET-NET2/weight/letnet2.pth exported to ONNX (stereo_vio/models/letnet2_desc.onnx):
 +//   input  "image":   float32 [1, H, W], the grey image in 0..255 (any size)
 +//   output "feature": float32 [1, H, W, 3] in 0..255, the 3-channel map that cv::calcOpticalFlowPyrLK tracks on
 +#pragma once
@@ -1377,7 +1377,7 @@ index 0000000..c851514
 +    cv::Mat input_; // CV_32FC1, reused
 +};
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/initial/initial_alignment.h b/VINS/VINS-Fusion/vins_estimator/src/initial/initial_alignment.h
-index 4a6631f..86a1879 100644
+index 4a6631f..24c9b64 100644
 --- a/VINS/VINS-Fusion/vins_estimator/src/initial/initial_alignment.h
 +++ b/VINS/VINS-Fusion/vins_estimator/src/initial/initial_alignment.h
 @@ -14,7 +14,7 @@
@@ -1385,12 +1385,12 @@ index 4a6631f..86a1879 100644
  #include "../factor/imu_factor.h"
  #include "../utility/utility.h"
 -#include <ros/ros.h>
-+#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (jackal_vio letvins_ros1.patch)
++#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (letvins_ros1.patch)
  #include <map>
  #include "../estimator/feature_manager.h"
  
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/initial/initial_ex_rotation.h b/VINS/VINS-Fusion/vins_estimator/src/initial/initial_ex_rotation.h
-index 7eba420..667c10c 100644
+index 7eba420..afbf056 100644
 --- a/VINS/VINS-Fusion/vins_estimator/src/initial/initial_ex_rotation.h
 +++ b/VINS/VINS-Fusion/vins_estimator/src/initial/initial_ex_rotation.h
 @@ -19,7 +19,7 @@ using namespace std;
@@ -1398,12 +1398,12 @@ index 7eba420..667c10c 100644
  #include <eigen3/Eigen/Dense>
  using namespace Eigen;
 -#include <ros/console.h>
-+#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (jackal_vio letvins_ros1.patch)
++#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (letvins_ros1.patch)
  
  /* This class help you to calibrate extrinsic rotation between imu and camera when your totally don't konw the extrinsic parameter */
  class InitialEXRotation
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/initial/solve_5pts.h b/VINS/VINS-Fusion/vins_estimator/src/initial/solve_5pts.h
-index ee3f8d5..3dc9ef1 100644
+index ee3f8d5..1a505d7 100644
 --- a/VINS/VINS-Fusion/vins_estimator/src/initial/solve_5pts.h
 +++ b/VINS/VINS-Fusion/vins_estimator/src/initial/solve_5pts.h
 @@ -19,7 +19,7 @@ using namespace std;
@@ -1411,18 +1411,18 @@ index ee3f8d5..3dc9ef1 100644
  using namespace Eigen;
  
 -#include <ros/console.h>
-+#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (jackal_vio letvins_ros1.patch)
++#include "../utility/ros_compat.h" // ROS 1: ros/ros.h + the stamp helpers (letvins_ros1.patch)
  
  class MotionEstimator
  {
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/let_image_main.cpp b/VINS/VINS-Fusion/vins_estimator/src/let_image_main.cpp
 new file mode 100644
-index 0000000..32a9fc8
+index 0000000..a921f6d
 --- /dev/null
 +++ b/VINS/VINS-Fusion/vins_estimator/src/let_image_main.cpp
 @@ -0,0 +1,196 @@
-+// jackal_vio patch letvins_ros1.patch: let_image_node. It gives
-+// LET-NET2's output as camera images, for estimators that take images (stock OpenVINS: jackal_vio's openvins.launch
++// letvins_ros1.patch: let_image_node. It gives
++// LET-NET2's output as camera images, for estimators that take images (stock OpenVINS: stereo_vio's openvins.launch
 +// front_end:=let). For each input image topic it publishes <output_prefix><topic> with the same header (stamp, frame).
 +// The image is LET-NET2's map, as set by ~output:
 +//   gray  cvtColor BGR2GRAY of the map, mono8 (default)
@@ -1619,7 +1619,7 @@ index 0000000..32a9fc8
 +}
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/let_vins_main.cpp b/VINS/VINS-Fusion/vins_estimator/src/let_vins_main.cpp
 new file mode 100644
-index 0000000..3b05bb9
+index 0000000..b622033
 --- /dev/null
 +++ b/VINS/VINS-Fusion/vins_estimator/src/let_vins_main.cpp
 @@ -0,0 +1,276 @@
@@ -1634,7 +1634,7 @@ index 0000000..3b05bb9
 + * Author: Qin Tong (qintonguav@gmail.com)
 + *******************************************************/
 +
-+// jackal_vio patch letvins_ros1.patch: LET-NET2's VINS-Fusion node (rosNodeTest.cpp) with LET-NET2 in ONNX Runtime
++// letvins_ros1.patch: LET-NET2's VINS-Fusion node (rosNodeTest.cpp) with LET-NET2 in ONNX Runtime
 +// (CPU or CUDA: let_device), the model checked and warmed up before subscribing, and a clean exit.
 +//   rosrun let_vins let_vins_node <config.yaml>
 +// The node's topics are private (~odometry, ~image_track, ~let_feature, ...), as upstream's.
@@ -1856,7 +1856,7 @@ index 0000000..3b05bb9
 +        if (!file_exists(LET_MODEL_PATH))
 +        {
 +            ROS_ERROR("let_model %s not found (LET-NET2/weight/letnet2_desc.onnx: setup_workspace.py sources copies "
-+                      "jackal_vio/models/letnet2_desc.onnx there)", LET_MODEL_PATH.c_str());
++                      "stereo_vio/models/letnet2_desc.onnx there)", LET_MODEL_PATH.c_str());
 +            return 1;
 +        }
 +    }
@@ -1901,11 +1901,11 @@ index 0000000..3b05bb9
 +}
 diff --git a/VINS/VINS-Fusion/vins_estimator/src/utility/ros_compat.h b/VINS/VINS-Fusion/vins_estimator/src/utility/ros_compat.h
 new file mode 100644
-index 0000000..424316d
+index 0000000..5f349db
 --- /dev/null
 +++ b/VINS/VINS-Fusion/vins_estimator/src/utility/ros_compat.h
 @@ -0,0 +1,12 @@
-+// jackal_vio patch letvins_ros1.patch: the ROS header of the estimator's algorithm files, which include it in place of
++// letvins_ros1.patch: the ROS header of the estimator's algorithm files, which include it in place of
 +// <ros/ros.h>, <ros/console.h> and <ros/assert.h>: those headers plus the stamp conversions the files use
 +// (toRosTime, toSec).
 +#pragma once

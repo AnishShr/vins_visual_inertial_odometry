@@ -1,4 +1,4 @@
-# Python packages of jackal_vio's scripts (vio_start.py, vio_pose.py, live_plot.py, eval_runs.py, pose_to_tum.py,
+# Python packages of stereo_vio's scripts (vio_start.py, vio_pose.py, live_plot.py, eval_runs.py, pose_to_tum.py,
 # navsat_to_txt.py) and of setup_workspace.py, for Python 3.8 (Ubuntu 20.04, ROS Noetic):
 #   python3 -m pip install --user -r requirements.txt
 # On Ubuntu 20.04 apt already has them (python3-numpy, python3-yaml, python3-matplotlib), and then this installs nothing.

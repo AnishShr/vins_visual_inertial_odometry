@@ -1,12 +1,13 @@
 <launch>
-  <!-- LET-VINS or OpenVINS on a recorded bag (default: vio_test_2, outdoors, infra1/2 + IMU + the Jackal's odometry).
-       Runs on a roscore of its own, with the bag's clock: export ROS_MASTER_URI=http://localhost:11311 first (the launch
-       stops otherwise). Then:
-         roslaunch jackal_vio replay.launch vio:=letvins run:=vt2_letvins_1
-         roslaunch jackal_vio replay.launch vio:=openvins run:=vt2_openvins_1
+  <!-- Comparison: LET-VINS or OpenVINS (with or without loop closure) on a recorded bag, recording the Jackal's
+       /odometry/filtered next to the estimate, for eval_runs.py. Runs on a roscore of its own, with the bag's clock:
+       export ROS_MASTER_URI=http://localhost:11311 first (the launch stops otherwise). Then:
+         roslaunch stereo_vio compare.launch vio:=openvins run:=ov_1 bag:=<bag>
+         roslaunch stereo_vio compare.launch vio:=letvins  run:=lv_1 bag:=<bag> loop:=true
+       then eval_runs.py (config/eval.yaml) on the runs: ov_1 lv_1 lv_1:trajectory_rect.txt (docs/usage.md)
        bag:=<path> (default data/bags/vio_test_2.bag).
 
-       The settings come from the same config files as a live run (vio.launch), read again at each start:
+       The settings come from the same config files as a live run, read again at each start:
          vio:=letvins    config/letvins.yaml
          vio:=openvins   config/openvins/ (estimator_config.yaml, kalibr_imu_chain.yaml); with front_end let also
                          config/let_image.yaml
@@ -20,7 +21,7 @@
        GNSS is off: the bag's /gps/fix is a plain fix without RTK (and gps_common/GPSFix, which gnss.txt can't read). -->
   <arg name="vio" />                          <!-- letvins | openvins -->
   <arg name="run" />                          <!-- the run's folder in data/runs; a new name each run -->
-  <arg name="data" default="$(find jackal_vio)/../../../data" />  <!-- data/ in the repository (next to catkin_ws) -->
+  <arg name="data" default="$(find stereo_vio)/../../../data" />  <!-- data/ in the repository (next to catkin_ws) -->
   <arg name="bag" default="$(arg data)/bags/vio_test_2.bag" />
   <arg name="camera" default="stereo" />      <!-- stereo (infra1/2 + IMU) | infra1 (left infrared + IMU) -->
   <arg name="front_end" default="$(eval 'let' if vio == 'letvins' else 'klt')" />
@@ -41,7 +42,7 @@
   <arg name="master_uri" value="$(optenv ROS_MASTER_URI)" />
   <arg name="check_master" value="$(eval {'local': 1}['local' if ('localhost' in master_uri or '127.0.0.1' in master_uri) else 'ROS_MASTER_URI ' + master_uri + ' is not this machine: export ROS_MASTER_URI=http://localhost:11311 before a replay'])" />
 
-  <include file="$(find jackal_vio)/launch/$(arg vio).launch">
+  <include file="$(find stereo_vio)/launch/include/$(arg vio).launch">
     <arg name="camera" value="$(arg camera)" />
     <arg name="run" value="$(arg run)" />
     <arg name="data" value="$(arg data)" />

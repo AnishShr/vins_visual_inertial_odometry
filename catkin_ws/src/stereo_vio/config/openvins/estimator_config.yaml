@@ -1,8 +1,8 @@
 %YAML:1.0 # need to specify the file type at the top!
 
-# OpenVINS v2.7 (stock) on the Jackal's D435i: OpenVINS's config/rs_d455/estimator_config.yaml, with the jackal_vio
+# OpenVINS v2.7 (stock) on the Jackal's D435i: OpenVINS's config/rs_d455/estimator_config.yaml, with the stereo_vio
 # changes marked below (static calibration, ZUPT, static
-# init). jackal_vio's vio_start.py copies this folder into the run's folder (data/runs/<run>/openvins/), writes
+# init). stereo_vio's vio_start.py copies this folder into the run's folder (data/runs/<run>/openvins/), writes
 # kalibr_imucam_chain.yaml there from the camera (camera_info and /tf_static, live or from the bag) and sets
 # max_cameras, use_stereo, record_timing_filepath and, with front_end let, histogram_method NONE. Everything else is
 # read from here: edit this file to tune OpenVINS. No colons in comments after values (OpenCV reads such a value as a map).
@@ -14,10 +14,10 @@ integration: "rk4" # discrete, rk4, analytical (if rk4 or analytical used then a
 use_stereo: true # if we have more than 1 camera, if we should try to track stereo constraints between pairs
 max_cameras: 1 # how many cameras we have 1 = mono, 2 = stereo, >2 = binocular (all mono tracking)
 
-calib_cam_extrinsics: false # jackal_vio, static calibration from the driver's /tf_static
-calib_cam_intrinsics: false # jackal_vio, static calibration from the driver's camera_info
-calib_cam_timeoffset: false # jackal_vio, static td (timeshift_cam_imu below)
-timeshift_cam_imu: 0.0 # jackal_vio [s] td, image clock + td = IMU clock (as LET-VINS' td); vio_start.py writes it into kalibr_imucam_chain.yaml
+calib_cam_extrinsics: false # stereo_vio, static calibration from the driver's /tf_static
+calib_cam_intrinsics: false # stereo_vio, static calibration from the driver's camera_info
+calib_cam_timeoffset: false # stereo_vio, static td (timeshift_cam_imu below)
+timeshift_cam_imu: 0.0 # stereo_vio [s] td, image clock + td = IMU clock (as LET-VINS' td); vio_start.py writes it into kalibr_imucam_chain.yaml
 calib_imu_intrinsics: false # if imu intrinsics should be calibrated (rotation and skew-scale matrix)
 calib_imu_g_sensitivity: false # if gyroscope gravity sensitivity (Tg) should be calibrated
 
@@ -35,12 +35,12 @@ feat_rep_aruco: "ANCHORED_MSCKF_INVERSE_DEPTH"
 
 # zero velocity update parameters we can use
 # we support either IMU-based or disparity detection.
-try_zupt: true # jackal_vio, zero-velocity updates while the Jackal stands; with ZUPT the static init needs no jerk
+try_zupt: true # stereo_vio, zero-velocity updates while the Jackal stands; with ZUPT the static init needs no jerk
 zupt_chi2_multipler: 0 # set to 0 for only disp-based
 zupt_max_velocity: 0.1
 zupt_noise_multiplier: 10
 zupt_max_disparity: 0.5 # set to 0 for only imu-based
-zupt_only_at_beginning: false # jackal_vio, ZUPT whenever the Jackal stands
+zupt_only_at_beginning: false # stereo_vio, ZUPT whenever the Jackal stands
 
 # ==================================================================
 # ==================================================================
@@ -52,7 +52,7 @@ init_max_features: 50 # how many features to track during initialization (saves 
 
 # Changed from rs_d455 (false): the RealSense bags move from the first frame, and the static initialiser waits for a
 # still start. (No colons in comments after a value here: OpenCV 4.2 then reads the value as a map.)
-init_dyn_use: false # jackal_vio, static init at rest (ZUPT); a ground robot rarely gives the dynamic init enough rotation
+init_dyn_use: false # stereo_vio, static init at rest (ZUPT); a ground robot rarely gives the dynamic init enough rotation
 init_dyn_mle_opt_calib: false # if we should optimize calibration during intialization (not recommended)
 init_dyn_mle_max_iter: 50 # how many iterations the MLE refinement should use (zero to skip the MLE)
 init_dyn_mle_max_time: 0.05 # how many seconds the MLE should be completed in

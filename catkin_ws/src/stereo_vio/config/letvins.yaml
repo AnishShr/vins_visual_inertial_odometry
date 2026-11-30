@@ -1,7 +1,7 @@
 %YAML:1.0
 
 # LET-VINS (let_vins: LET-NET2 + VINS-Fusion on ROS Noetic) settings for the Jackal's D435i. Edit this file to tune
-# it. jackal_vio's vio_start.py writes the run's config (data/runs/<run>/letvins.yaml) from what the camera gives
+# it. stereo_vio's vio_start.py writes the run's config (data/runs/<run>/letvins.yaml) from what the camera gives
 # (num_of_cam, image/IMU topics, image size, cam0/1 calibration files, body_T_cam0/1 from /tf_static), the launch's
 # front_end (flow_type 0 klt, 2 let) and the run's paths (output_path, timing_path), then this file.
 # Values as LET-NET2's own configs.
@@ -22,8 +22,8 @@ draw_on: "image"        # what ~image_track draws the tracks on: image or let (L
 
 #LET-NET2 (front_end let) in ONNX Runtime
 let_model: "weight/letnet2_desc.onnx"   # relative to the LET-NET2 repository
-let_device: "cpu"       # cpu | cuda (the GPU: ONNX Runtime's GPU build with CUDA 12 and cuDNN 9, docs/configuration.md)
-let_threads: 4          # ONNX Runtime CPU threads (0: its default, all cores)
+let_device: "cuda"      # cuda (the GPU: needs CUDA 12 + cuDNN 9, docs/configuration.md) | cpu
+let_threads: 4          # ONNX Runtime CPU threads, for let_device cpu (0: its default, all cores)
 
 #optimization parameters
 multiple_thread: 1      # 1: the back end in its own thread (LET-NET2's default)

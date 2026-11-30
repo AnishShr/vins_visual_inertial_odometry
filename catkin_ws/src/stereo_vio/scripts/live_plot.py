@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Live view of a jackal_vio run in one OpenCV window, recorded to a video:
+"""Live view of a stereo_vio run in one OpenCV window, recorded to a video:
   left   the estimator's tracking image (~image_topic: LET-VINS ~image_track, OpenVINS trackhist)
   right  top view of base_link: the reference (~reference_topic, e.g. the Jackal's /odometry/filtered; thick black)
          and the estimate (thin), with the current horizontal error, the heading difference, and both tracks' path

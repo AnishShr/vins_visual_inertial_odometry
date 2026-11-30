@@ -1,5 +1,5 @@
 # eval_runs.py: runs (data/runs/<run>) against a reference trajectory recorded in the same run. Every key is required.
-#   rosrun jackal_vio eval_runs.py --config $(rospack find jackal_vio)/config/eval.yaml <run> [<run> ...]
+#   rosrun stereo_vio eval_runs.py --config $(rospack find stereo_vio)/config/eval.yaml <run> [<run> ...]
 # The estimate (trajectory.txt) is the IMU's pose. It is moved to the reference's point on the robot with the camera
 # mount below and the run's camera_frames.yaml (the RealSense's own /tf_static), then aligned and compared.
 

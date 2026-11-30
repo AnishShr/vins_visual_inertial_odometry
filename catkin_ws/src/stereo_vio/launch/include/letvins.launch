@@ -1,14 +1,13 @@
 <launch>
-  <!-- LET-VINS (let_vins: LET-NET2 + VINS-Fusion, ROS 1 port) on the Jackal's D435i, live (the Jackal's roscore) or on a
+  <!-- LET-VINS (let_vins: LET-NET2 + VINS-Fusion) on the Jackal's D435i, live (the Jackal's roscore) or on a
        bag. vio_start.py writes the run's config from the camera (camera_info, /tf_static) and config/letvins.yaml (edit
        that file to tune), then becomes let_vins_node.
-         roslaunch jackal_vio letvins.launch camera:=stereo run:=test1                  # infra1/2 + IMU, LET-NET2
-         roslaunch jackal_vio letvins.launch camera:=color front_end:=klt run:=test2    # colour + IMU, plain KLT
+       Not started directly: included by launch/letvins.launch, letvins_loop.launch (live) and compare.launch (bags).
        Output in data/runs/<run>/: letvins.yaml (+ _cam0/1.yaml), trajectory.txt (TUM, ~odometry), vio.csv (TUM, written
        by let_vins), letvins_timing.txt, groundtruth.txt (mocap_server), odom.txt
        (odom_topic), gnss.txt (gnss_topic), camera_frames.yaml, run.bag (record:=true).
        Topics: /let_vins_estimator/odometry, path, image_track, let_feature (front_end let), point_cloud, ...;
-       vio_pose.py: /jackal_vio/odometry, path (+ odometry_loop, path_loop with loop:=true), camera_link's pose from
+       vio_pose.py: /stereo_vio/odometry, path (+ odometry_loop, path_loop with loop:=true), camera_link's pose from
        zero (config/pose_output.yaml)
        loop:=true adds loop_fusion (VINS-Fusion's loop closure + 4-DoF pose graph, config/loop_fusion.yaml) behind
        LET-VINS, its native pairing (LET-VINS publishes VINS-Fusion's keyframe_pose, keyframe_point and extrinsic):
@@ -31,20 +30,20 @@
   <arg name="odom_topic" default="/odometry/filtered" /> <!-- reference: the Jackal's EKF odometry -> odom.txt (none: off) -->
   <arg name="gnss_topic" default="/navsat/fix" />        <!-- reference: GNSS (NavSatFix) -> gnss.txt (none: off) -->
   <arg name="loop" default="false" />    <!-- true: loop_fusion behind LET-VINS (loop closure, config/loop_fusion.yaml) -->
-  <arg name="settings" default="$(find jackal_vio)/config/letvins.yaml" />
-  <arg name="loop_settings" default="$(find jackal_vio)/config/loop_fusion.yaml" />
-  <arg name="pose_settings" default="$(find jackal_vio)/config/pose_output.yaml" />
-  <arg name="data" default="$(find jackal_vio)/../../../data" />  <!-- data/ in the repository (next to catkin_ws) -->
+  <arg name="settings" default="$(find stereo_vio)/config/letvins.yaml" />
+  <arg name="loop_settings" default="$(find stereo_vio)/config/loop_fusion.yaml" />
+  <arg name="pose_settings" default="$(find stereo_vio)/config/pose_output.yaml" />
+  <arg name="data" default="$(find stereo_vio)/../../../data" />  <!-- data/ in the repository (next to catkin_ws) -->
 
   <arg name="run_dir" value="$(arg data)/runs/$(arg run)" />
-  <arg name="prefix" value="$(eval '/jackal_vio' if transport == 'compressed' else '')" />
+  <arg name="prefix" value="$(eval '/stereo_vio' if transport == 'compressed' else '')" />
   <arg name="check" value="$(eval {'color': 1, 'infra1': 1, 'stereo': 1}[camera] + {'let': 1, 'klt': 1}[front_end]
                                   + {'compressed': 1, 'raw': 1}[transport]
                                   + {'true': 1, 'false': 1, '1': 1, '0': 1}[str(loop).lower()])" />
                                          <!-- stops on a typo in these args -->
   <arg name="loop_on" value="$(eval str(loop).lower() in ('true', '1'))" />
 
-  <include file="$(find jackal_vio)/launch/input.launch">
+  <include file="$(find stereo_vio)/launch/include/input.launch">
     <arg name="camera" value="$(arg camera)" />
     <arg name="transport" value="$(arg transport)" />
     <arg name="prefix" value="$(arg prefix)" />
@@ -63,7 +62,7 @@
     <arg name="loop_topic" value="$(eval '/loop_fusion/odometry_rect' if str(loop).lower() in ('true', '1') else 'none')" />
   </include>
 
-  <node pkg="jackal_vio" type="vio_start.py" name="let_vins_estimator" output="screen" required="true"
+  <node pkg="stereo_vio" type="vio_start.py" name="let_vins_estimator" output="screen" required="true"
         args="letvins --camera $(arg camera) --front-end $(arg front_end) --template $(arg settings)
               --run-dir $(arg run_dir) --bag=$(arg bag) --input-prefix=$(arg prefix)" />
 
@@ -71,7 +70,7 @@
        camera_info and config/loop_fusion.yaml, then becomes loop_fusion_node). It reads LET-VINS's VINS-Fusion topics.
        The images are the camera's (BRIEF), also with front_end let. Not required: if it stops, LET-VINS goes on. -->
   <group if="$(arg loop_on)">
-    <node pkg="jackal_vio" type="vio_start.py" name="loop_fusion" output="screen"
+    <node pkg="stereo_vio" type="vio_start.py" name="loop_fusion" output="screen"
           args="loop_fusion --behind letvins --camera $(arg camera) --front-end $(arg front_end)
                 --template $(arg loop_settings) --run-dir $(arg run_dir) --bag=$(arg bag) --input-prefix=$(arg prefix)">
       <remap from="/vins_estimator/odometry" to="/let_vins_estimator/odometry" />
@@ -81,20 +80,20 @@
       <remap from="/vins_estimator/margin_cloud" to="/let_vins_estimator/margin_cloud" />
     </node>
     <!-- the loop-corrected odometry as TUM, like trajectory.txt (the IMU's pose in LET-VINS's world frame) -->
-    <node pkg="jackal_vio" type="pose_to_tum.py" name="loop_to_tum" output="screen">
+    <node pkg="stereo_vio" type="pose_to_tum.py" name="loop_to_tum" output="screen">
       <param name="topic" value="/loop_fusion/odometry_rect" />
       <param name="output" value="$(arg run_dir)/trajectory_rect.txt" />
     </node>
   </group>
 
   <!-- the poses for other nodes (config/pose_output.yaml): body_frame (camera_link) from zero in vio_odom, the raw
-       estimate on /jackal_vio/odometry and, with loop:=true, the loop-corrected one on /jackal_vio/odometry_loop -->
-  <node pkg="jackal_vio" type="vio_pose.py" name="vio_pose" output="screen">
+       estimate on /stereo_vio/odometry and, with loop:=true, the loop-corrected one on /stereo_vio/odometry_loop -->
+  <node pkg="stereo_vio" type="vio_pose.py" name="vio_pose" output="screen">
     <param name="config" value="$(arg pose_settings)" />
     <param name="raw_input" value="/let_vins_estimator/odometry" />
     <param name="loop_input" value="$(eval '/loop_fusion/odometry_rect' if str(loop).lower() in ('true', '1') else 'none')" />
     <param name="imu_topic" value="/camera/imu" />
   </node>
 
-  <node if="$(arg rviz)" pkg="rviz" type="rviz" name="rviz_letvins" args="-d $(find jackal_vio)/rviz/letvins.rviz" />
+  <node if="$(arg rviz)" pkg="rviz" type="rviz" name="rviz_letvins" args="-d $(find stereo_vio)/rviz/letvins.rviz" />
 </launch>

@@ -23,8 +23,8 @@ Everything is built and run natively on the Jackal laptop:
 | `letvins` | [LET-NET2](https://github.com/linyicheng1/LET-NET2)'s VINS-Fusion: sliding-window optimisation (local bundle adjustment of the last 10 keyframes, visual + IMU) | `let` (default): KLT on LET-NET2's feature maps; `klt`: plain VINS-Fusion |
 | `loop:=true` | VINS-Fusion's `loop_fusion` behind either: place recognition (BRIEF + DBoW2), a geometric check (PnP), a 4-DoF pose graph (x, y, z, yaw) | |
 
-LET-NET2 runs in ONNX Runtime, on the CPU or on the GPU (`let_device` in `config/letvins.yaml`; see
-[docs/configuration.md](docs/configuration.md)). The camera calibration comes from the camera itself (`camera_info`
+LET-NET2 runs in ONNX Runtime on the GPU by default (`let_device: "cuda"` in `config/letvins.yaml`; `"cpu"` runs it
+on the CPU; see [docs/configuration.md](docs/configuration.md)). The camera calibration comes from the camera itself (`camera_info`
 and `/tf_static`, factory values), read when a run starts.
 
 ## Quick start
@@ -37,19 +37,33 @@ python3 -m pip install --user -r requirements.txt
 source catkin_ws/devel/setup.bash
 ```
 
-Replay a bag and compare with the Jackal's odometry (a roscore of its own, never the Jackal's):
+### Run the VIO (live, on the Jackal's roscore)
 
-```bash
-export ROS_MASTER_URI=http://localhost:11311 ROS_IP=127.0.0.1
-roslaunch jackal_vio replay.launch vio:=openvins run:=test_ov bag:=/path/to/bag.bag
-rosrun jackal_vio eval_runs.py --config $(rospack find jackal_vio)/config/eval.yaml test_ov
-```
-
-Live, on the Jackal's roscore:
+| launch file | estimator | loop closure |
+|---|---|---|
+| `openvins.launch` | OpenVINS | no |
+| `openvins_loop.launch` | OpenVINS | yes |
+| `letvins.launch` | LET-VINS (LET-NET2 on the GPU) | no |
+| `letvins_loop.launch` | LET-VINS (LET-NET2 on the GPU) | yes |
 
 ```bash
 export ROS_MASTER_URI=http://<Jackal IP>:11311 ROS_IP=<Jackal laptop IP>
-roslaunch jackal_vio vio.launch vio:=letvins          # publishes /jackal_vio/odometry and /jackal_vio/odometry_loop
+roslaunch stereo_vio letvins_loop.launch     # or openvins.launch, openvins_loop.launch, letvins.launch
+```
+
+They publish `camera_link`'s pose in `vio_odom` (pinned where `camera_link` started: x forward, z up):
+`/stereo_vio/odometry` (raw VIO) and, with loop closure, `/stereo_vio/odometry_loop`, each with a `nav_msgs/Path`.
+
+### Comparison against the Jackal's odometry (bags)
+
+`compare.launch` runs either estimator, with or without loop closure, on a recorded bag (on a roscore of its own,
+never the Jackal's); `eval_runs.py` compares the runs with `/odometry/filtered`:
+
+```bash
+export ROS_MASTER_URI=http://localhost:11311 ROS_IP=127.0.0.1
+roslaunch stereo_vio compare.launch vio:=openvins run:=ov_1 bag:=/path/to/bag.bag
+roslaunch stereo_vio compare.launch vio:=letvins  run:=lv_loop_1 bag:=/path/to/bag.bag loop:=true
+rosrun stereo_vio eval_runs.py --config $(rospack find stereo_vio)/config/eval.yaml ov_1 lv_loop_1 lv_loop_1:trajectory_rect.txt
 ```
 
 ## Documentation
@@ -57,7 +71,7 @@ roslaunch jackal_vio vio.launch vio:=letvins          # publishes /jackal_vio/od
 | | |
 |---|---|
 | [docs/installation.md](docs/installation.md) | system packages, Python packages, ONNX Runtime GPU (in general, and what was done on the Jackal laptop), building, updating |
-| [docs/usage.md](docs/usage.md) | the camera on the Jackal, recording bags, replaying, evaluating, loop closure, running live, published topics and frames |
+| [docs/usage.md](docs/usage.md) | the camera on the Jackal, running live, published topics and frames, loop closure, recording bags, comparison against the odometry |
 | [docs/configuration.md](docs/configuration.md) | CPU or GPU for LET-VINS, the config files, the launch arguments, calibration |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | known problems and their fixes |
 
@@ -66,8 +80,9 @@ roslaunch jackal_vio vio.launch vio:=letvins          # publishes /jackal_vio/od
 ```
 setup.yaml, setup_workspace.py      one-step setup: check | sources | onnxruntime | build (setup.yaml says what)
 requirements.txt                    Python packages (pip)
-catkin_ws/src/jackal_vio/           this project's ROS package
-  launch/                           replay.launch (bags), vio.launch (live), openvins.launch, letvins.launch, input.launch
+catkin_ws/src/stereo_vio/           this project's ROS package
+  launch/                           openvins.launch, openvins_loop.launch, letvins.launch, letvins_loop.launch (live),
+                                    compare.launch (bags vs the odometry), include/ (the parts they share)
   config/                           letvins.yaml, openvins/, let_image.yaml, loop_fusion.yaml, pose_output.yaml, eval.yaml
   scripts/                          vio_start.py (config from the camera, then the estimator), vio_pose.py (published
                                     poses), live_plot.py, eval_runs.py, pose_to_tum.py, navsat_to_txt.py
@@ -90,9 +105,9 @@ Existing repositories are added as **git submodules**, pinned at the commit that
 | `catkin_ws/src/open_vins` | https://github.com/rpng/open_vins | `v2.7` (93adc24) |
 | `catkin_ws/src/LET-NET2` | https://github.com/linyicheng1/LET-NET2 | `4713802` |
 
-Changes to a submodule's code are kept as patches in `catkin_ws/src/jackal_vio/patches/` and applied by
+Changes to a submodule's code are kept as patches in `catkin_ws/src/stereo_vio/patches/` and applied by
 `./setup_workspace.py --config setup.yaml sources`, which also marks the submodule as patched
-(`.jackal_vio_patched`). The submodules have `ignore = dirty` in `.gitmodules`, so their patched files don't show up
+(`.stereo_vio_patched`). The submodules have `ignore = dirty` in `.gitmodules`, so their patched files don't show up
 in `git status`.
 
 To add another existing repository, add it as a submodule in the same way:
@@ -122,14 +137,14 @@ git -C catkin_ws/src/LET-NET2 reset --hard && git -C catkin_ws/src/LET-NET2 clea
 | OpenVINS, stereo, bag replay on the Jackal laptop | runs in real time: 6.9 ms per frame. On a 97.5 m out-and-back drive (114 s), 1.0 m final error (1.0 %) and 1.78 m ATE against `/odometry/filtered`, both starting at the same pose |
 | LET-VINS, stereo, bag replay on the Jackal laptop | builds and runs (LET-NET2 on the CPU); GPU setup done, not yet confirmed; not yet evaluated |
 | Loop closure (`loop:=true`) | included for both estimators; not yet run on the Jackal laptop |
-| Live (`vio.launch`, published poses) | not yet run |
+| Live (`openvins*.launch`, `letvins*.launch`, published poses) | not yet run |
 
 Open question: on two bags, both estimators measured the drive about 7 % shorter than the Jackal's odometry. Drive a
 tape-measured straight to tell which one is right.
 
 ## Licence
 
-GPL-3.0, see [LICENSE](LICENSE). The patches in `catkin_ws/src/jackal_vio/patches/` change GPL-3.0 code
+GPL-3.0, see [LICENSE](LICENSE). The patches in `catkin_ws/src/stereo_vio/patches/` change GPL-3.0 code
 (VINS-Fusion, inside LET-NET2).
 
 ## Upstream projects and licences

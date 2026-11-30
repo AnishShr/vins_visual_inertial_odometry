@@ -1,5 +1,5 @@
 <launch>
-  <!-- On the Jackal (realsense2_camera): the D435i streams that jackal_vio's estimators use, all at once:
+  <!-- On the Jackal (realsense2_camera): the D435i streams that stereo_vio's estimators use, all at once:
          colour 640x480 @ 30           /camera/color/image_raw          (mono + IMU)
          infra1/infra2 640x480 @ 30    /camera/infra{1,2}/image_rect_raw (stereo + IMU), IR projector off
          IMU (gyro 200, accel 250)     /camera/imu, united (linear_interpolation)

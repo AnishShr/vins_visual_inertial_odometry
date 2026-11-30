@@ -1,4 +1,4 @@
-jackal_vio letvins_noetic.patch (after letvins_ros1.patch and letvins_loop_fusion.patch): camera_models with OpenCV 4
+letvins_noetic.patch (after letvins_ros1.patch and letvins_loop_fusion.patch): camera_models with OpenCV 4
 (ROS Noetic): its OpenCV 3 C constants (CV_AA, CV_CALIB_CB_*, CV_GRAY2RGB, CV_THRESH_*, ...) -> their cv:: names.
 
 diff --git a/VINS/VINS-Fusion/camera_models/src/calib/CameraCalibration.cc b/VINS/VINS-Fusion/camera_models/src/calib/CameraCalibration.cc

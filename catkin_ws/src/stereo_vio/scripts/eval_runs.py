@@ -38,7 +38,7 @@ import numpy as np
 import yaml
 
 NAME = "eval_runs"
-# the repository's data/runs (this file: <repository>/catkin_ws/src/jackal_vio/scripts)
+# the repository's data/runs (this file: <repository>/catkin_ws/src/stereo_vio/scripts)
 RUNS = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "..", "data", "runs"))
 REFERENCES = {"odom": "odom.txt", "gnss": "gnss.txt", "mocap": "groundtruth.txt"}
 LABELS = {("letvins", "let"): "LET-VINS", ("letvins", "klt"): "VINS-Fusion", ("openvins", "klt"): "OpenVINS",

@@ -1,10 +1,10 @@
 <launch>
-  <!-- jackal_vio: what letvins.launch and openvins.launch share. The camera's images, raw or as the Jackal's JPEGs
-       republished as raw images under /jackal_vio, a bag played in place of the Jackal, the input recorded, and the
+  <!-- stereo_vio: what include/letvins.launch and include/openvins.launch share. The camera's images, raw or as the Jackal's JPEGs
+       republished as raw images under /stereo_vio, a bag played in place of the Jackal, the input recorded, and the
        mocap ground truth. Included, not run on its own. -->
   <arg name="camera" />       <!-- color | infra1 | stereo -->
   <arg name="transport" />    <!-- raw | compressed -->
-  <arg name="prefix" />       <!-- "" (raw) or /jackal_vio (compressed): where the estimator reads the raw images -->
+  <arg name="prefix" />       <!-- "" (raw) or /stereo_vio (compressed): where the estimator reads the raw images -->
   <arg name="bag" />          <!-- "" (live) or a ROS 1 bag, played with its clock -->
   <arg name="rate" />
   <arg name="record" />       <!-- true: rosbag record the input and the estimate into run_dir/run.bag -->
@@ -53,7 +53,7 @@
     <include file="$(find vrpn_client_ros)/launch/sample.launch">
       <arg name="server" value="$(arg mocap_server)" />
     </include>
-    <node pkg="jackal_vio" type="pose_to_tum.py" name="gt_to_tum" output="screen">
+    <node pkg="stereo_vio" type="pose_to_tum.py" name="gt_to_tum" output="screen">
       <param name="topic" value="$(arg gt_topic)" />
       <param name="output" value="$(arg run_dir)/groundtruth.txt" />
     </node>
@@ -61,17 +61,17 @@
 
   <!-- Reference trajectories for eval_runs.py: the Jackal's odometry (TUM, its child frame, base_link) and the GNSS
        fixes (raw: lat lon alt status std). Each waits for its topic; a topic that never comes leaves the file empty. -->
-  <node if="$(arg odom)" pkg="jackal_vio" type="pose_to_tum.py" name="odom_to_tum" output="screen">
+  <node if="$(arg odom)" pkg="stereo_vio" type="pose_to_tum.py" name="odom_to_tum" output="screen">
     <param name="topic" value="$(arg odom_topic)" />
     <param name="output" value="$(arg run_dir)/odom.txt" />
   </node>
-  <node if="$(arg gnss)" pkg="jackal_vio" type="navsat_to_txt.py" name="gnss_to_txt" output="screen">
+  <node if="$(arg gnss)" pkg="stereo_vio" type="navsat_to_txt.py" name="gnss_to_txt" output="screen">
     <param name="topic" value="$(arg gnss_topic)" />
     <param name="output" value="$(arg run_dir)/gnss.txt" />
   </node>
 
   <!-- The estimate as TUM (timestamp tx ty tz qx qy qz qw), for evo and eval_runs.py -->
-  <node pkg="jackal_vio" type="pose_to_tum.py" name="estimate_to_tum" output="screen">
+  <node pkg="stereo_vio" type="pose_to_tum.py" name="estimate_to_tum" output="screen">
     <param name="topic" value="$(arg estimate)" />
     <param name="output" value="$(arg run_dir)/trajectory.txt" />
   </node>
@@ -79,13 +79,13 @@
   <!-- The live view: the tracking image and a top view of the estimate (moved to base_link, started on the reference's
        pose) against odom_topic, recorded to run_dir/view.mp4 at video_fps frames per second of the run's time.
        period: seconds between redraws of the top view. -->
-  <node if="$(arg plot)" pkg="jackal_vio" type="live_plot.py" name="live_plot" output="screen">
+  <node if="$(arg plot)" pkg="stereo_vio" type="live_plot.py" name="live_plot" output="screen">
     <param name="run_dir" value="$(arg run_dir)" />
     <param name="image_topic" value="$(arg tracking_image)" />
     <param name="pose_topic" value="$(arg estimate)" />
     <param name="reference_topic" value="$(eval odom_topic if odom else 'none')" />
     <param name="loop_topic" value="$(eval loop_topic if loop_topic not in ('', 'none') else 'none')" />
-    <param name="eval_config" value="$(find jackal_vio)/config/eval.yaml" />
+    <param name="eval_config" value="$(find stereo_vio)/config/eval.yaml" />
     <param name="video" value="$(eval run_dir + '/view.mp4' if str(video).lower() in ('true', '1') else 'none')" />
     <param name="video_fps" value="10" />
     <param name="period" value="0.5" />

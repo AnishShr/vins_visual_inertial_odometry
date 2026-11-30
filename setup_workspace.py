@@ -24,7 +24,7 @@ import zipfile
 import yaml
 
 STEPS = ("check", "sources", "onnxruntime", "build")
-STAMP = ".jackal_vio_patched"  # in a patched submodule: the patches and files applied, with their sha256
+STAMP = ".stereo_vio_patched"  # in a patched submodule: the patches and files applied, with their sha256
 
 
 def sha256(path):
@@ -106,10 +106,11 @@ class Setup(object):
         out = subprocess.run(["ldd", cuda], stdout=subprocess.PIPE, universal_newlines=True).stdout
         lost = sorted({line.split()[0] for line in out.splitlines() if "not found" in line})
         if lost:
-            log("LET-NET2 on the GPU (let_device: cuda) is not possible yet, missing: %s (CUDA 12 runtime libraries "
-                "on the library path and cuDNN 9; see docs/configuration.md). The CPU works." % " ".join(lost))
+            log("LET-NET2 is set to the GPU (let_device: cuda, the default), but the GPU libraries are missing: %s "
+                "(CUDA 12 runtime libraries on the library path and cuDNN 9; see docs/configuration.md). Install them, "
+                "or set let_device: \"cpu\" in config/letvins.yaml." % " ".join(lost))
         else:
-            log("LET-NET2 can run on the GPU (let_device: cuda) or the CPU (cpu)")
+            log("LET-NET2 can run on the GPU (let_device: cuda, the default)")
 
     # -------------------------------------------------------------------------------------------------- sources
     def sources(self):

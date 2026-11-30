@@ -6,7 +6,7 @@ does both and the estimator starts only once its config exists. ROS Noetic, Pyth
                --run-dir D [--bag BAG] [--input-prefix P] [--behind letvins|openvins] [--dry-run]
                [ROS remapping args, from roslaunch]
 
-loop_fusion is VINS-Fusion's loop closure behind OpenVINS or LET-VINS (loop:=true in openvins.launch / letvins.launch;
+loop_fusion is VINS-Fusion's loop closure behind OpenVINS or LET-VINS (loop:=true in launch/include/openvins.launch / letvins.launch;
 --behind names the estimator), started next to it by its own vio_start.py node: it reads cam0 only (infra1, or color
 with --camera color), on the real images (also with front end let: BRIEF needs the images, not LET-NET2's maps).
 
@@ -20,7 +20,7 @@ with --camera color), on the real images (also with front end let: BRIEF needs t
              loop_fusion: config/loop_fusion.yaml
 --run-dir    the run's folder (data/runs/<run>): the config, the trajectory and the timing go there
 --bag        read the calibration from this ROS 1 bag instead of the live topics
---input-prefix  the images come from PREFIX + the camera topic (/jackal_vio when the launch republishes the
+--input-prefix  the images come from PREFIX + the camera topic (/stereo_vio when the launch republishes the
              Jackal's JPEGs as raw images); the calibration topics (camera_info, /tf_static, IMU) are the camera's
 --dry-run    write the config and print the estimator's command, don't start it
 
@@ -54,7 +54,7 @@ CAMERAS = {"color": ["color"], "infra1": ["infra1"], "stereo": ["infra1", "infra
 IMAGE_TOPICS = {"color": "/camera/color/image_raw", "infra1": "/camera/infra1/image_rect_raw",
                 "infra2": "/camera/infra2/image_rect_raw"}
 IMU_TOPIC = "/camera/imu"
-LET_PREFIX = "/let_net"  # let_image_node's output_prefix (launch/openvins.launch)
+LET_PREFIX = "/let_net"  # let_image_node's output_prefix (launch/include/openvins.launch)
 # the keys vio_start.py writes into let_vins' config; config/letvins.yaml must not set them
 LETVINS_KEYS = ("num_of_cam", "imu_topic", "image0_topic", "image1_topic", "image_width", "image_height", "cam0_calib",
                 "cam1_calib", "body_T_cam0", "body_T_cam1", "output_path", "flow_type", "timing_path")
@@ -452,7 +452,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args([x for x in argv if ":=" not in x])
     if a.input_prefix and not re.match(r"^(/[A-Za-z_][A-Za-z0-9_]*)+$", a.input_prefix):
-        fail("--input-prefix %s: a topic namespace like /jackal_vio", a.input_prefix)
+        fail("--input-prefix %s: a topic namespace like /stereo_vio", a.input_prefix)
     if not os.path.exists(a.template):
         fail("template %s not found", a.template)
     a.run_dir = os.path.abspath(a.run_dir)

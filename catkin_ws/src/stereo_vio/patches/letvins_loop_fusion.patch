@@ -1,4 +1,4 @@
-jackal_vio letvins_loop_fusion.patch (after letvins_ros1.patch, which added the CATKIN_IGNORE this removes): VINS-Fusion's
+letvins_loop_fusion.patch (after letvins_ros1.patch, which added the CATKIN_IGNORE this removes): VINS-Fusion's
 loop_fusion (BRIEF + DBoW2 loop closure, 4-DoF pose graph) built against LET-NET2's camera_models and usable behind
 OpenVINS or LET-VINS (launch loop:=true).
 - C++14 and the cv:: constants (also in ThirdParty/DVision/BRIEF.cpp)
@@ -16,7 +16,7 @@ diff --git a/VINS/VINS-Fusion/loop_fusion/CATKIN_IGNORE b/VINS/VINS-Fusion/loop_
 deleted file mode 100644
 index e69de29..0000000
 diff --git a/VINS/VINS-Fusion/loop_fusion/CMakeLists.txt b/VINS/VINS-Fusion/loop_fusion/CMakeLists.txt
-index 29568f0..c40a103 100644
+index 29568f0..f4c6623 100644
 --- a/VINS/VINS-Fusion/loop_fusion/CMakeLists.txt
 +++ b/VINS/VINS-Fusion/loop_fusion/CMakeLists.txt
 @@ -2,7 +2,9 @@ cmake_minimum_required(VERSION 2.8.3)
@@ -24,7 +24,7 @@ index 29568f0..c40a103 100644
  
  set(CMAKE_BUILD_TYPE "Release")
 -set(CMAKE_CXX_FLAGS "-std=c++11")
-+# jackal_vio letvins_loop_fusion.patch: C++14 for Ceres 2.x (upstream: -std=c++11)
++# letvins_loop_fusion.patch: C++14 for Ceres 2.x (upstream: -std=c++11)
 +set(CMAKE_CXX_STANDARD 14)
 +set(CMAKE_CXX_STANDARD_REQUIRED ON)
  #-DEIGEN_USE_MKL_ALL")
@@ -44,7 +44,7 @@ index 6af73c4..49940d1 100644
      else
      {
 diff --git a/VINS/VINS-Fusion/loop_fusion/src/keyframe.cpp b/VINS/VINS-Fusion/loop_fusion/src/keyframe.cpp
-index 862b795..de9b155 100644
+index 862b795..10432c4 100644
 --- a/VINS/VINS-Fusion/loop_fusion/src/keyframe.cpp
 +++ b/VINS/VINS-Fusion/loop_fusion/src/keyframe.cpp
 @@ -289,7 +289,7 @@ bool KeyFrame::findConnection(KeyFrame* old_kf)
@@ -99,27 +99,27 @@ index 862b795..de9b155 100644
  
  	    	has_loop = true;
  	    	loop_index = old_kf->index;
-+	    	loop_match_id = matched_id;  // jackal_vio: for an offline bundle adjustment
++	    	loop_match_id = matched_id;  // letvins_loop_fusion.patch: for an offline bundle adjustment
 +	    	loop_match_uv_old = matched_2d_old;
  	    	loop_info << relative_t.x(), relative_t.y(), relative_t.z(),
  	    	             relative_q.w(), relative_q.x(), relative_q.y(), relative_q.z(),
  	    	             relative_yaw;
 diff --git a/VINS/VINS-Fusion/loop_fusion/src/keyframe.h b/VINS/VINS-Fusion/loop_fusion/src/keyframe.h
-index 8ea2129..5b6dfc4 100644
+index 8ea2129..2629b35 100644
 --- a/VINS/VINS-Fusion/loop_fusion/src/keyframe.h
 +++ b/VINS/VINS-Fusion/loop_fusion/src/keyframe.h
 @@ -111,5 +111,9 @@ public:
  	bool has_loop;
  	int loop_index;
  	Eigen::Matrix<double, 8, 1 > loop_info;
-+	// jackal_vio letvins_loop_fusion.patch: an accepted loop's PnP inliers, for an offline bundle adjustment: the current
++	// letvins_loop_fusion.patch: an accepted loop's PnP inliers, for an offline bundle adjustment: the current
 +	// keyframe's feature ids and where the old keyframe sees them (raw pixels)
 +	vector<double> loop_match_id;
 +	vector<cv::Point2f> loop_match_uv_old;
  };
  
 diff --git a/VINS/VINS-Fusion/loop_fusion/src/pose_graph.cpp b/VINS/VINS-Fusion/loop_fusion/src/pose_graph.cpp
-index b5436fd..c1612c6 100644
+index b5436fd..81b9c18 100644
 --- a/VINS/VINS-Fusion/loop_fusion/src/pose_graph.cpp
 +++ b/VINS/VINS-Fusion/loop_fusion/src/pose_graph.cpp
 @@ -27,6 +27,7 @@ PoseGraph::PoseGraph()
@@ -212,7 +212,7 @@ index b5436fd..c1612c6 100644
      //posegraph_visualization->publish_by(pub_pose_graph, path[sequence_cnt].header);
  }
 +
-+// jackal_vio letvins_loop_fusion.patch: what the run produced, written once when the node stops (the launch's
++// letvins_loop_fusion.patch: what the run produced, written once when the node stops (the launch's
 +// bag ends). In dir:
 +//   trajectory_keyframes.txt  the keyframes' IMU poses as the VIO estimated them (TUM: t x y z qx qy qz qw)
 +//   trajectory_loop.txt       the same keyframes after the pose graph optimisation with all loops (TUM)
@@ -327,7 +327,7 @@ index b5436fd..c1612c6 100644
 +    m_keyframelist.unlock();
 +}
 diff --git a/VINS/VINS-Fusion/loop_fusion/src/pose_graph.h b/VINS/VINS-Fusion/loop_fusion/src/pose_graph.h
-index ba73a11..363ef4d 100644
+index ba73a11..e98899f 100644
 --- a/VINS/VINS-Fusion/loop_fusion/src/pose_graph.h
 +++ b/VINS/VINS-Fusion/loop_fusion/src/pose_graph.h
 @@ -12,6 +12,7 @@
@@ -342,7 +342,7 @@ index ba73a11..363ef4d 100644
  	nav_msgs::Path base_path;
  	CameraPoseVisualization* posegraph_visualization;
  	void savePoseGraph();
-+	// jackal_vio letvins_loop_fusion.patch: the keyframes' trajectories (VIO and loop-closed, TUM), the map
++	// letvins_loop_fusion.patch: the keyframes' trajectories (VIO and loop-closed, TUM), the map
 +	// points (VIO and loop-closed, PLY) and the loops, written to dir when the node stops
 +	void saveResults(const std::string &dir);
 +	std::atomic<bool> optimizing;  // an optimisation popped from optimize_buf is still running
@@ -350,7 +350,7 @@ index ba73a11..363ef4d 100644
  	void publish();
  	Vector3d t_drift;
 diff --git a/VINS/VINS-Fusion/loop_fusion/src/pose_graph_node.cpp b/VINS/VINS-Fusion/loop_fusion/src/pose_graph_node.cpp
-index bc583e2..a6f3abe 100644
+index bc583e2..5018a75 100644
 --- a/VINS/VINS-Fusion/loop_fusion/src/pose_graph_node.cpp
 +++ b/VINS/VINS-Fusion/loop_fusion/src/pose_graph_node.cpp
 @@ -24,6 +24,7 @@
@@ -365,7 +365,7 @@ index bc583e2..a6f3abe 100644
  bool load_flag = 0;
  bool start_flag = 0;
  double SKIP_DIS = 0;
-+// jackal_vio letvins_loop_fusion.patch: from the config (keyframe_distance, renormalize_points, result_dir)
++// letvins_loop_fusion.patch: from the config (keyframe_distance, renormalize_points, result_dir)
 +int RENORMALIZE_POINTS = 0;
 +std::string RESULT_DIR;
  
@@ -419,7 +419,7 @@ index bc583e2..a6f3abe 100644
          std::cerr << "ERROR: Wrong path to settings" << std::endl;
 +        return 1;
      }
-+    auto need = [&](const char *key) {  // jackal_vio: the patch's keys, no defaults
++    auto need = [&](const char *key) {  // letvins_loop_fusion.patch: its keys, no defaults
 +        cv::FileNode node = fsSettings[key];
 +        if (node.empty())
 +        {
@@ -441,7 +441,7 @@ index bc583e2..a6f3abe 100644
      ros::spin();
  
 -    return 0;
-+    // jackal_vio: the run's trajectories, map and loops when the node stops (SIGINT at the bag's end); then out
++    // letvins_loop_fusion.patch: the run's trajectories, map and loops when the node stops (SIGINT at the bag's end); then out
 +    // at once, as the worker threads never end (a normal return would call std::terminate)
 +    m_process.lock();
 +    posegraph.saveResults(RESULT_DIR);

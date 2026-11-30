@@ -1,9 +1,9 @@
 <?xml version="1.0"?>
 <package format="2">
-  <name>jackal_vio</name>
+  <name>stereo_vio</name>
   <version>0.0.0</version>
   <description>LET-VINS and OpenVINS on the Jackal's D435i (colour + IMU mono, infra1/2 + IMU stereo), ROS Noetic</description>
-  <maintainer email="user@todo.todo">jackal_vio</maintainer>
+  <maintainer email="user@todo.todo">stereo_vio</maintainer>
   <license>GPLv3</license>
   <buildtool_depend>catkin</buildtool_depend>
   <exec_depend>rospy</exec_depend>
