@@ -27,17 +27,103 @@ LET-NET2 runs in ONNX Runtime on the GPU by default (`let_device: "cuda"` in `co
 on the CPU; see [docs/configuration.md](docs/configuration.md)). The camera calibration comes from the camera itself (`camera_info`
 and `/tf_static`, factory values), read when a run starts.
 
-## Quick start
+## Installation
+
+On the Jackal laptop, with ROS Noetic installed. More detail: [docs/installation.md](docs/installation.md).
+
+**1. Clone, with the submodules**
 
 ```bash
+cd ~
 git clone --recursive git@github.com:AnishShr/vins_visual_inertial_odometry.git
 cd vins_visual_inertial_odometry
-python3 -m pip install --user -r requirements.txt
-./setup_workspace.py --config setup.yaml      # check the apt packages, patch the submodules, ONNX Runtime, catkin build
-source catkin_ws/devel/setup.bash
 ```
 
-### Run the VIO (live, on the Jackal's roscore)
+Without an SSH key for GitHub, clone `https://github.com/AnishShr/vins_visual_inertial_odometry.git` instead. Cloned
+without `--recursive`: `git submodule update --init`.
+
+**2. System and Python packages**
+
+```bash
+./setup_workspace.py --config setup.yaml check
+python3 -m pip install --user -r requirements.txt
+```
+
+`check` prints the `sudo apt install ...` line for whatever is missing: run it, then `check` again until it passes. The
+script itself needs `python3-yaml` (`sudo apt install python3-yaml` if it stops at `import yaml`). The pip packages
+normally come with Noetic already, and then pip installs nothing.
+
+**3. Set up and build everything**
+
+```bash
+./setup_workspace.py --config setup.yaml
+```
+
+It runs, in order:
+
+- `check`;
+- `sources`: applies the LET-VINS patches to the LET-NET2 submodule;
+- `onnxruntime`: downloads ONNX Runtime 1.22.0 (GPU build) from NuGet;
+- `build`: `catkin build` of `ov_msckf`, `let_vins`, `loop_fusion`, `stereo_vio`, which takes a few minutes.
+
+At the end it says whether LET-NET2 can use the GPU. If you already have the ONNX Runtime 1.22.0 GPU folder (with
+`include/` and `lib/`), copy it to `onnxruntime-linux-x64-gpu-1.22.0/` in the repository first to skip the 227 MB
+download.
+
+**4. GPU libraries for LET-NET2**
+
+LET-NET2 runs on the GPU by default (`let_device: "cuda"`). If step 3 reported missing GPU libraries:
+
+```bash
+ldd onnxruntime-linux-x64-gpu-1.22.0/lib/libonnxruntime_providers_cuda.so | grep "not found"
+```
+
+- **`libcublas`, `libcudart`, `libcufft` or `libcurand` missing:** CUDA 12.4 isn't on the library path.
+
+  ```bash
+  echo 'export LD_LIBRARY_PATH=/usr/local/cuda-12.4/lib64:$LD_LIBRARY_PATH' >> ~/.bashrc && source ~/.bashrc
+  ```
+
+- **`libcudnn.so.9` missing:** install cuDNN 9.
+
+  ```bash
+  sudo apt install libcudnn9-cuda-12
+  ```
+
+  If apt can't find that package, add NVIDIA's CUDA repository first, then install it:
+
+  ```bash
+  wget https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2004/x86_64/cuda-keyring_1.1-1_all.deb
+  sudo dpkg -i cuda-keyring_1.1-1_all.deb && sudo apt update && sudo apt install libcudnn9-cuda-12
+  ```
+
+Run the `ldd` line again: no output means the GPU is ready. To run LET-NET2 on the CPU instead, set
+`let_device: "cpu"` in `catkin_ws/src/stereo_vio/config/letvins.yaml`.
+
+**5. Source the workspace**
+
+In every terminal, or once in `~/.bashrc`:
+
+```bash
+echo 'source ~/vins_visual_inertial_odometry/catkin_ws/devel/setup.bash' >> ~/.bashrc
+```
+
+**6. Test on a recorded bag**
+
+In a new terminal, on a roscore of its own:
+
+```bash
+export ROS_MASTER_URI=http://localhost:11311 ROS_IP=127.0.0.1
+rospack find stereo_vio
+roslaunch stereo_vio compare.launch vio:=openvins run:=ov_1 bag:=/path/to/bag.bag
+roslaunch stereo_vio compare.launch vio:=letvins  run:=lv_1 bag:=/path/to/bag.bag
+rosrun stereo_vio eval_runs.py --config $(rospack find stereo_vio)/config/eval.yaml ov_1 lv_1
+```
+
+With LET-NET2 on the GPU, the LET-VINS log shows `LET-NET2 model ... on cuda` and `nvidia-smi` lists
+`let_vins_node`.
+
+## Running the VIO (live, on the Jackal's roscore)
 
 | launch file | estimator | loop closure |
 |---|---|---|
@@ -54,7 +140,7 @@ roslaunch stereo_vio letvins_loop.launch     # or openvins.launch, openvins_loop
 They publish `camera_link`'s pose in `vio_odom` (pinned where `camera_link` started: x forward, z up):
 `/stereo_vio/odometry` (raw VIO) and, with loop closure, `/stereo_vio/odometry_loop`, each with a `nav_msgs/Path`.
 
-### Comparison against the Jackal's odometry (bags)
+## Comparison against the Jackal's odometry (bags)
 
 `compare.launch` runs either estimator, with or without loop closure, on a recorded bag (on a roscore of its own,
 never the Jackal's); `eval_runs.py` compares the runs with `/odometry/filtered`:
