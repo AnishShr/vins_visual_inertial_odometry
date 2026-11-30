@@ -127,6 +127,11 @@ git -C catkin_ws/src/LET-NET2 reset --hard && git -C catkin_ws/src/LET-NET2 clea
 Open question: on two bags, both estimators measured the drive about 7 % shorter than the Jackal's odometry. Drive a
 tape-measured straight to tell which one is right.
 
+## Licence
+
+GPL-3.0, see [LICENSE](LICENSE). The patches in `catkin_ws/src/jackal_vio/patches/` change GPL-3.0 code
+(VINS-Fusion, inside LET-NET2).
+
 ## Upstream projects and licences
 
 - [OpenVINS](https://github.com/rpng/open_vins) (GPL-3.0)
