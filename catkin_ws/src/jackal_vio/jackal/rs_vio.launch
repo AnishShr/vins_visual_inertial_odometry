@@ -1,0 +1,58 @@
+<launch>
+  <!-- On the Jackal (realsense2_camera): the D435i streams that jackal_vio's estimators use, all at once:
+         colour 640x480 @ 30           /camera/color/image_raw          (mono + IMU)
+         infra1/infra2 640x480 @ 30    /camera/infra{1,2}/image_rect_raw (stereo + IMU), IR projector off
+         IMU (gyro 200, accel 250)     /camera/imu, united (linear_interpolation)
+       plus their camera_info and the camera's /tf_static. Depth is off. image_transport also publishes .../compressed
+       (JPEG) for each image when compressed-image-transport is installed on the Jackal; the Jackal laptop takes those
+       with the launch arg transport:=compressed.
+       Copy it to the Jackal and run it there instead of the stock rs_camera.launch:
+         scp rs_vio.launch <user>@<Jackal IP>:~/
+         ssh <user>@<Jackal IP> 'roslaunch ~/rs_vio.launch'
+       Fewer streams (less USB and Wi-Fi load): enable_color:=false (stereo only) or enable_infra:=false (colour only).
+       The camera on the robot: the Jackal URDF has no RealSense, so camera_link (the driver's root frame) isn't connected
+       to base_link unless JACKAL_URDF_EXTRAS adds it. Check: rosrun tf tf_echo base_link camera_link. If that fails,
+       give the measured mount (base_link -> camera_link; camera_link is the left infrared lens, x forward, z up):
+         roslaunch ~/rs_vio.launch mount:="0.20 0 0.25 0 0 0"        (x y z [m] yaw pitch roll [rad])
+       Mounted upside down (still looking forward, turned 180 deg about x): roll = 3.14159, and camera_link (the infrared
+       lens next to the RGB lens) sits on the robot's right, so its y is negative, e.g. mount:="0.20 -0.02 0.25 0 0 3.14159".
+       Check: tf_echo base_link camera_link shows RPY [3.142, 0, 0] (or -3.142), and /camera/imu at rest reads about
+       (0, +9.8, 0) (camera_imu_optical_frame, y = the camera's down); upright it would be (0, -9.8, 0).
+       Only this one transform: the driver publishes camera_link -> its optical frames (factory calibration), so
+       don't add realsense2_description's sensor_d435 to the URDF (it would publish those frames a second time). -->
+  <arg name="enable_color" default="true" />
+  <arg name="enable_infra" default="true" />
+  <arg name="fps" default="30" />
+  <arg name="jpeg_quality" default="80" />  <!-- the compressed topics' JPEG quality (image_transport's default is 80) -->
+  <arg name="mount" default="" />           <!-- "x y z yaw pitch roll" of camera_link in base_link; "": not published -->
+
+  <include file="$(find realsense2_camera)/launch/rs_camera.launch">
+    <arg name="enable_color"     value="$(arg enable_color)" />
+    <arg name="color_width"      value="640" />
+    <arg name="color_height"     value="480" />
+    <arg name="color_fps"        value="$(arg fps)" />
+    <arg name="enable_infra1"    value="$(arg enable_infra)" />
+    <arg name="enable_infra2"    value="$(arg enable_infra)" />
+    <arg name="infra_width"      value="640" />
+    <arg name="infra_height"     value="480" />
+    <arg name="infra_fps"        value="$(arg fps)" />
+    <arg name="enable_depth"     value="false" />
+    <arg name="enable_sync"      value="true" />
+    <arg name="enable_gyro"      value="true" />
+    <arg name="enable_accel"     value="true" />
+    <arg name="gyro_fps"         value="200" />
+    <arg name="accel_fps"        value="250" />
+    <arg name="unite_imu_method" value="linear_interpolation" />
+  </include>
+
+  <!-- Waits for the driver, then switches the IR projector off: its dot pattern moves with the camera and disturbs the
+       infrared features -->
+  <node pkg="dynamic_reconfigure" type="dynparam" name="realsense_emitter_off"
+        args="set /camera/stereo_module emitter_enabled 0" />
+  <node if="$(eval mount != '')" pkg="tf2_ros" type="static_transform_publisher" name="realsense_mount_tf"
+        args="$(arg mount) base_link camera_link" />
+
+  <param name="/camera/color/image_raw/compressed/jpeg_quality" value="$(arg jpeg_quality)" />
+  <param name="/camera/infra1/image_rect_raw/compressed/jpeg_quality" value="$(arg jpeg_quality)" />
+  <param name="/camera/infra2/image_rect_raw/compressed/jpeg_quality" value="$(arg jpeg_quality)" />
+</launch>

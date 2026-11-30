@@ -1,0 +1,450 @@
+jackal_vio letvins_loop_fusion.patch (after letvins_ros1.patch, which added the CATKIN_IGNORE this removes): VINS-Fusion's
+loop_fusion (BRIEF + DBoW2 loop closure, 4-DoF pose graph) built against LET-NET2's camera_models and usable behind
+OpenVINS or LET-VINS (launch loop:=true).
+- C++14 and the cv:: constants (also in ThirdParty/DVision/BRIEF.cpp)
+- config keys (no defaults): keyframe_distance [m] (upstream hard-coded 0: every pose it gets becomes a keyframe, i.e.
+  OpenVINS's 30 Hz), renormalize_points (1 behind OpenVINS: its loop_feats leave the normalised coordinates at 0 and uv
+  at 0 for features cam0 doesn't see: those are dropped, the rest undistorted with cam0's model; 0 behind LET-VINS),
+  result_dir
+- a keyframe whose image is > 20 ms from its pose is skipped (the stock pairing takes the first image at or after the
+  pose, right for td in (-1 frame, 0])
+- on SIGINT (the launch's end): result_dir/trajectory_keyframes.txt, trajectory_loop.txt (TUM), map_vio.ply,
+  map_loop.ply, loops.txt, after any optimisation still running; then _exit (the worker threads never end)
+- also ba_keyframes.txt, ba_observations.txt, ba_loops.txt (input for an offline bundle adjustment; unused here)
+
+diff --git a/VINS/VINS-Fusion/loop_fusion/CATKIN_IGNORE b/VINS/VINS-Fusion/loop_fusion/CATKIN_IGNORE
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/VINS/VINS-Fusion/loop_fusion/CMakeLists.txt b/VINS/VINS-Fusion/loop_fusion/CMakeLists.txt
+index 29568f0..c40a103 100644
+--- a/VINS/VINS-Fusion/loop_fusion/CMakeLists.txt
++++ b/VINS/VINS-Fusion/loop_fusion/CMakeLists.txt
+@@ -2,7 +2,9 @@ cmake_minimum_required(VERSION 2.8.3)
+ project(loop_fusion)
+ 
+ set(CMAKE_BUILD_TYPE "Release")
+-set(CMAKE_CXX_FLAGS "-std=c++11")
++# jackal_vio letvins_loop_fusion.patch: C++14 for Ceres 2.x (upstream: -std=c++11)
++set(CMAKE_CXX_STANDARD 14)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
+ #-DEIGEN_USE_MKL_ALL")
+ set(CMAKE_CXX_FLAGS_RELEASE "-O3 -Wall -g")
+ 
+diff --git a/VINS/VINS-Fusion/loop_fusion/src/ThirdParty/DVision/BRIEF.cpp b/VINS/VINS-Fusion/loop_fusion/src/ThirdParty/DVision/BRIEF.cpp
+index 6af73c4..49940d1 100644
+--- a/VINS/VINS-Fusion/loop_fusion/src/ThirdParty/DVision/BRIEF.cpp
++++ b/VINS/VINS-Fusion/loop_fusion/src/ThirdParty/DVision/BRIEF.cpp
+@@ -50,7 +50,7 @@ void BRIEF::compute(const cv::Mat &image,
+     cv::Mat aux;
+     if(image.depth() == 3)
+     {
+-      cv::cvtColor(image, aux, CV_RGB2GRAY);
++      cv::cvtColor(image, aux, cv::COLOR_RGB2GRAY);
+     }
+     else
+     {
+diff --git a/VINS/VINS-Fusion/loop_fusion/src/keyframe.cpp b/VINS/VINS-Fusion/loop_fusion/src/keyframe.cpp
+index 862b795..de9b155 100644
+--- a/VINS/VINS-Fusion/loop_fusion/src/keyframe.cpp
++++ b/VINS/VINS-Fusion/loop_fusion/src/keyframe.cpp
+@@ -289,7 +289,7 @@ bool KeyFrame::findConnection(KeyFrame* old_kf)
+ 	        cv::Mat gray_img, loop_match_img;
+ 	        cv::Mat old_img = old_kf->image;
+ 	        cv::hconcat(image, old_img, gray_img);
+-	        cvtColor(gray_img, loop_match_img, CV_GRAY2RGB);
++	        cvtColor(gray_img, loop_match_img, cv::COLOR_GRAY2RGB);
+ 	        for(int i = 0; i< (int)point_2d_uv.size(); i++)
+ 	        {
+ 	            cv::Point2f cur_pt = point_2d_uv[i];
+@@ -327,7 +327,7 @@ bool KeyFrame::findConnection(KeyFrame* old_kf)
+             cv::Mat old_img = old_kf->image;
+             cv::hconcat(image, gap_image, gap_image);
+             cv::hconcat(gap_image, old_img, gray_img);
+-            cvtColor(gray_img, loop_match_img, CV_GRAY2RGB);
++            cvtColor(gray_img, loop_match_img, cv::COLOR_GRAY2RGB);
+ 	        for(int i = 0; i< (int)matched_2d_cur.size(); i++)
+ 	        {
+ 	            cv::Point2f cur_pt = matched_2d_cur[i];
+@@ -383,7 +383,7 @@ bool KeyFrame::findConnection(KeyFrame* old_kf)
+             cv::Mat old_img = old_kf->image;
+             cv::hconcat(image, gap_image, gap_image);
+             cv::hconcat(gap_image, old_img, gray_img);
+-            cvtColor(gray_img, loop_match_img, CV_GRAY2RGB);
++            cvtColor(gray_img, loop_match_img, cv::COLOR_GRAY2RGB);
+ 	        for(int i = 0; i< (int)matched_2d_cur.size(); i++)
+ 	        {
+ 	            cv::Point2f cur_pt = matched_2d_cur[i];
+@@ -433,7 +433,7 @@ bool KeyFrame::findConnection(KeyFrame* old_kf)
+ 	            cv::Mat old_img = old_kf->image;
+ 	            cv::hconcat(image, gap_image, gap_image);
+ 	            cv::hconcat(gap_image, old_img, gray_img);
+-	            cvtColor(gray_img, loop_match_img, CV_GRAY2RGB);
++	            cvtColor(gray_img, loop_match_img, cv::COLOR_GRAY2RGB);
+ 	            for(int i = 0; i< (int)matched_2d_cur.size(); i++)
+ 	            {
+ 	                cv::Point2f cur_pt = matched_2d_cur[i];
+@@ -452,9 +452,9 @@ bool KeyFrame::findConnection(KeyFrame* old_kf)
+ 	                cv::line(loop_match_img, matched_2d_cur[i], old_pt, cv::Scalar(0, 255, 0), 2, 8, 0);
+ 	            }
+ 	            cv::Mat notation(50, COL + gap + COL, CV_8UC3, cv::Scalar(255, 255, 255));
+-	            putText(notation, "current frame: " + to_string(index) + "  sequence: " + to_string(sequence), cv::Point2f(20, 30), CV_FONT_HERSHEY_SIMPLEX, 1, cv::Scalar(255), 3);
++	            putText(notation, "current frame: " + to_string(index) + "  sequence: " + to_string(sequence), cv::Point2f(20, 30), cv::FONT_HERSHEY_SIMPLEX, 1, cv::Scalar(255), 3);
+ 
+-	            putText(notation, "previous frame: " + to_string(old_kf->index) + "  sequence: " + to_string(old_kf->sequence), cv::Point2f(20 + COL + gap, 30), CV_FONT_HERSHEY_SIMPLEX, 1, cv::Scalar(255), 3);
++	            putText(notation, "previous frame: " + to_string(old_kf->index) + "  sequence: " + to_string(old_kf->sequence), cv::Point2f(20 + COL + gap, 30), cv::FONT_HERSHEY_SIMPLEX, 1, cv::Scalar(255), 3);
+ 	            cv::vconcat(notation, loop_match_img, loop_match_img);
+ 
+ 	            /*
+@@ -493,6 +493,8 @@ bool KeyFrame::findConnection(KeyFrame* old_kf)
+ 
+ 	    	has_loop = true;
+ 	    	loop_index = old_kf->index;
++	    	loop_match_id = matched_id;  // jackal_vio: for an offline bundle adjustment
++	    	loop_match_uv_old = matched_2d_old;
+ 	    	loop_info << relative_t.x(), relative_t.y(), relative_t.z(),
+ 	    	             relative_q.w(), relative_q.x(), relative_q.y(), relative_q.z(),
+ 	    	             relative_yaw;
+diff --git a/VINS/VINS-Fusion/loop_fusion/src/keyframe.h b/VINS/VINS-Fusion/loop_fusion/src/keyframe.h
+index 8ea2129..5b6dfc4 100644
+--- a/VINS/VINS-Fusion/loop_fusion/src/keyframe.h
++++ b/VINS/VINS-Fusion/loop_fusion/src/keyframe.h
+@@ -111,5 +111,9 @@ public:
+ 	bool has_loop;
+ 	int loop_index;
+ 	Eigen::Matrix<double, 8, 1 > loop_info;
++	// jackal_vio letvins_loop_fusion.patch: an accepted loop's PnP inliers, for an offline bundle adjustment: the current
++	// keyframe's feature ids and where the old keyframe sees them (raw pixels)
++	vector<double> loop_match_id;
++	vector<cv::Point2f> loop_match_uv_old;
+ };
+ 
+diff --git a/VINS/VINS-Fusion/loop_fusion/src/pose_graph.cpp b/VINS/VINS-Fusion/loop_fusion/src/pose_graph.cpp
+index b5436fd..c1612c6 100644
+--- a/VINS/VINS-Fusion/loop_fusion/src/pose_graph.cpp
++++ b/VINS/VINS-Fusion/loop_fusion/src/pose_graph.cpp
+@@ -27,6 +27,7 @@ PoseGraph::PoseGraph()
+     sequence_loop.push_back(0);
+     base_sequence = 1;
+     use_imu = 0;
++    optimizing = false;
+ }
+ 
+ PoseGraph::~PoseGraph()
+@@ -340,7 +341,7 @@ int PoseGraph::detectLoop(KeyFrame* keyframe, int frame_index)
+     {
+         int feature_num = keyframe->keypoints.size();
+         cv::resize(keyframe->image, compressed_image, cv::Size(376, 240));
+-        putText(compressed_image, "feature_num:" + to_string(feature_num), cv::Point2f(10, 10), CV_FONT_HERSHEY_SIMPLEX, 0.4, cv::Scalar(255));
++        putText(compressed_image, "feature_num:" + to_string(feature_num), cv::Point2f(10, 10), cv::FONT_HERSHEY_SIMPLEX, 0.4, cv::Scalar(255));
+         image_pool[frame_index] = compressed_image;
+     }
+     TicToc tmp_t;
+@@ -361,7 +362,7 @@ int PoseGraph::detectLoop(KeyFrame* keyframe, int frame_index)
+     {
+         loop_result = compressed_image.clone();
+         if (ret.size() > 0)
+-            putText(loop_result, "neighbour score:" + to_string(ret[0].Score), cv::Point2f(10, 50), CV_FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255));
++            putText(loop_result, "neighbour score:" + to_string(ret[0].Score), cv::Point2f(10, 50), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255));
+     }
+     // visual loop result 
+     if (DEBUG_IMAGE)
+@@ -371,7 +372,7 @@ int PoseGraph::detectLoop(KeyFrame* keyframe, int frame_index)
+             int tmp_index = ret[i].Id;
+             auto it = image_pool.find(tmp_index);
+             cv::Mat tmp_image = (it->second).clone();
+-            putText(tmp_image, "index:  " + to_string(tmp_index) + "loop score:" + to_string(ret[i].Score), cv::Point2f(10, 50), CV_FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255));
++            putText(tmp_image, "index:  " + to_string(tmp_index) + "loop score:" + to_string(ret[i].Score), cv::Point2f(10, 50), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255));
+             cv::hconcat(loop_result, tmp_image, loop_result);
+         }
+     }
+@@ -388,7 +389,7 @@ int PoseGraph::detectLoop(KeyFrame* keyframe, int frame_index)
+                 {
+                     auto it = image_pool.find(tmp_index);
+                     cv::Mat tmp_image = (it->second).clone();
+-                    putText(tmp_image, "loop score:" + to_string(ret[i].Score), cv::Point2f(10, 50), CV_FONT_HERSHEY_SIMPLEX, 0.4, cv::Scalar(255));
++                    putText(tmp_image, "loop score:" + to_string(ret[i].Score), cv::Point2f(10, 50), cv::FONT_HERSHEY_SIMPLEX, 0.4, cv::Scalar(255));
+                     cv::hconcat(loop_result, tmp_image, loop_result);
+                 }
+             }
+@@ -424,7 +425,7 @@ void PoseGraph::addKeyFrameIntoVoc(KeyFrame* keyframe)
+     {
+         int feature_num = keyframe->keypoints.size();
+         cv::resize(keyframe->image, compressed_image, cv::Size(376, 240));
+-        putText(compressed_image, "feature_num:" + to_string(feature_num), cv::Point2f(10, 10), CV_FONT_HERSHEY_SIMPLEX, 0.4, cv::Scalar(255));
++        putText(compressed_image, "feature_num:" + to_string(feature_num), cv::Point2f(10, 10), cv::FONT_HERSHEY_SIMPLEX, 0.4, cv::Scalar(255));
+         image_pool[keyframe->index] = compressed_image;
+     }
+ 
+@@ -444,6 +445,7 @@ void PoseGraph::optimize4DoF()
+             first_looped_index = earliest_loop_index;
+             optimize_buf.pop();
+         }
++        optimizing = (cur_index != -1);
+         m_optimize_buf.unlock();
+         if (cur_index != -1)
+         {
+@@ -602,6 +604,7 @@ void PoseGraph::optimize4DoF()
+             }
+             m_keyframelist.unlock();
+             updatePath();
++            optimizing = false;
+         }
+ 
+         std::chrono::milliseconds dura(2000);
+@@ -624,6 +627,7 @@ void PoseGraph::optimize6DoF()
+             first_looped_index = earliest_loop_index;
+             optimize_buf.pop();
+         }
++        optimizing = (cur_index != -1);
+         m_optimize_buf.unlock();
+         if (cur_index != -1)
+         {
+@@ -771,6 +775,7 @@ void PoseGraph::optimize6DoF()
+             }
+             m_keyframelist.unlock();
+             updatePath();
++            optimizing = false;
+         }
+ 
+         std::chrono::milliseconds dura(2000);
+@@ -1085,3 +1090,118 @@ void PoseGraph::publish()
+     pub_base_path.publish(base_path);
+     //posegraph_visualization->publish_by(pub_pose_graph, path[sequence_cnt].header);
+ }
++
++// jackal_vio letvins_loop_fusion.patch: what the run produced, written once when the node stops (the launch's
++// bag ends). In dir:
++//   trajectory_keyframes.txt  the keyframes' IMU poses as the VIO estimated them (TUM: t x y z qx qy qz qw)
++//   trajectory_loop.txt       the same keyframes after the pose graph optimisation with all loops (TUM)
++//   map_vio.ply, map_loop.ply the keyframes' 3D points (the estimator's), each feature once (its last keyframe's
++//                             estimate), in the VIO frame and moved with its keyframe's correction; property range:
++//                             its distance from that keyframe's IMU [m]
++//   loops.txt                 the accepted loops: stamps of the two keyframes and their relative pose
++//   ba_keyframes.txt, ba_observations.txt, ba_loops.txt  the input of an offline bundle adjustment
++// The loop-closed poses and points are in the VIO's world frame too (one sequence: the pose graph starts at the VIO's
++// first keyframe), so all files compare directly.
++void PoseGraph::saveResults(const std::string &dir)
++{
++    for (int i = 0; i < 3000; i++)  // up to 30 s for a last optimisation still running
++    {
++        m_optimize_buf.lock();
++        bool idle = !optimizing && optimize_buf.empty();
++        m_optimize_buf.unlock();
++        if (idle)
++            break;
++        std::this_thread::sleep_for(std::chrono::milliseconds(10));
++    }
++    m_keyframelist.lock();
++    ofstream kf_file(dir + "/trajectory_keyframes.txt"), loop_file(dir + "/trajectory_loop.txt"),
++             loops_file(dir + "/loops.txt");
++    // the input of an offline bundle adjustment: the keyframes, what each saw, and the loops
++    ofstream ba_kf(dir + "/ba_keyframes.txt"), ba_obs(dir + "/ba_observations.txt"), ba_loop(dir + "/ba_loops.txt");
++    ba_kf << "# index t | VIO: x y z qx qy qz qw | loop-closed: x y z qx qy qz qw (the IMU pose)\n";
++    ba_obs << "# index feature_id u v [px, raw] x y z [m, the estimator's point in the VIO world]\n";
++    ba_loop << "# old_index cur_index feature_id u v: the old keyframe sees the current one's feature at u v [px, raw]\n";
++    for (ofstream *f : {&ba_kf, &ba_obs, &ba_loop})
++    {
++        f->setf(ios::fixed, ios::floatfield);
++        f->precision(9);
++    }
++    kf_file << "# loop_fusion keyframes: the IMU pose as the VIO estimated it (TUM: t x y z qx qy qz qw)\n";
++    loop_file << "# loop_fusion keyframes: the IMU pose after the 4-DoF pose graph optimisation (TUM)\n";
++    loops_file << "# t_cur t_old index_cur index_old dx dy dz [m] dyaw [deg]: the current keyframe's pose in the old "
++                  "one's frame (findConnection's PnP)\n";
++    for (ofstream *f : {&kf_file, &loop_file, &loops_file})
++        f->setf(ios::fixed, ios::floatfield);
++    std::map<std::pair<int, long>, Eigen::Vector4d> map_vio, map_loop;  // (sequence, feature id) -> x y z range
++    int n_loops = 0;
++    for (KeyFrame *kf : keyframelist)
++    {
++        Vector3d P;
++        Matrix3d R;
++        kf->getPose(P, R);
++        const Vector3d &P0 = kf->origin_vio_T;
++        const Matrix3d &R0 = kf->origin_vio_R;
++        Quaterniond q0(R0), q(R);
++        kf_file.precision(9);
++        kf_file << kf->time_stamp << " ";
++        kf_file.precision(6);
++        kf_file << P0.x() << " " << P0.y() << " " << P0.z() << " ";
++        kf_file.precision(9);
++        kf_file << q0.x() << " " << q0.y() << " " << q0.z() << " " << q0.w() << "\n";
++        loop_file.precision(9);
++        loop_file << kf->time_stamp << " ";
++        loop_file.precision(6);
++        loop_file << P.x() << " " << P.y() << " " << P.z() << " ";
++        loop_file.precision(9);
++        loop_file << q.x() << " " << q.y() << " " << q.z() << " " << q.w() << "\n";
++        if (kf->has_loop)
++        {
++            KeyFrame *old_kf = getKeyFrame(kf->loop_index);
++            loops_file.precision(9);
++            loops_file << kf->time_stamp << " " << (old_kf ? old_kf->time_stamp : -1.0) << " ";
++            loops_file.precision(4);
++            loops_file << kf->index << " " << kf->loop_index << " " << kf->loop_info(0) << " " << kf->loop_info(1)
++                       << " " << kf->loop_info(2) << " " << kf->loop_info(7) << "\n";
++            n_loops++;
++        }
++        ba_kf << kf->index << " " << kf->time_stamp << " " << P0.x() << " " << P0.y() << " " << P0.z() << " " << q0.x()
++              << " " << q0.y() << " " << q0.z() << " " << q0.w() << " " << P.x() << " " << P.y() << " " << P.z() << " "
++              << q.x() << " " << q.y() << " " << q.z() << " " << q.w() << "\n";
++        for (size_t j = 0; j < kf->point_3d.size() && j < kf->point_id.size() && j < kf->point_2d_uv.size(); j++)
++            ba_obs << kf->index << " " << (long)kf->point_id[j] << " " << kf->point_2d_uv[j].x << " "
++                   << kf->point_2d_uv[j].y << " " << kf->point_3d[j].x << " " << kf->point_3d[j].y << " "
++                   << kf->point_3d[j].z << "\n";
++        if (kf->has_loop)
++            for (size_t m = 0; m < kf->loop_match_id.size() && m < kf->loop_match_uv_old.size(); m++)
++                ba_loop << kf->loop_index << " " << kf->index << " " << (long)kf->loop_match_id[m] << " "
++                        << kf->loop_match_uv_old[m].x << " " << kf->loop_match_uv_old[m].y << "\n";
++        // the VIO's points move with their keyframe: p_loop = R * R0^T * (p - P0) + P
++        Matrix3d dR = R * R0.transpose();
++        for (size_t j = 0; j < kf->point_3d.size() && j < kf->point_id.size(); j++)
++        {
++            Vector3d p(kf->point_3d[j].x, kf->point_3d[j].y, kf->point_3d[j].z);
++            double range = (p - P0).norm();
++            Vector3d p_loop = dR * (p - P0) + P;
++            std::pair<int, long> key(kf->sequence, (long)kf->point_id[j]);
++            map_vio[key] = Eigen::Vector4d(p.x(), p.y(), p.z(), range);
++            map_loop[key] = Eigen::Vector4d(p_loop.x(), p_loop.y(), p_loop.z(), range);
++        }
++    }
++    for (auto &out : {std::make_pair(std::string("/map_vio.ply"), &map_vio),
++                      std::make_pair(std::string("/map_loop.ply"), &map_loop)})
++    {
++        ofstream ply(dir + out.first);
++        ply << "ply\nformat ascii 1.0\ncomment loop_fusion keyframe points, " << (out.second == &map_vio ?
++               "as the VIO estimated them" : "moved with their keyframe's loop correction")
++            << "\nelement vertex " << out.second->size()
++            << "\nproperty float x\nproperty float y\nproperty float z\nproperty float range\nend_header\n";
++        ply.setf(ios::fixed, ios::floatfield);
++        ply.precision(4);
++        for (auto &kv : *out.second)
++            ply << kv.second(0) << " " << kv.second(1) << " " << kv.second(2) << " " << kv.second(3) << "\n";
++    }
++    printf("loop_fusion: %d keyframes, %d loops, %zu map points -> %s (trajectory_keyframes.txt, trajectory_loop.txt, "
++           "map_vio.ply, map_loop.ply, loops.txt, ba_*.txt)\n", (int)keyframelist.size(), n_loops, map_vio.size(),
++           dir.c_str());
++    m_keyframelist.unlock();
++}
+diff --git a/VINS/VINS-Fusion/loop_fusion/src/pose_graph.h b/VINS/VINS-Fusion/loop_fusion/src/pose_graph.h
+index ba73a11..363ef4d 100644
+--- a/VINS/VINS-Fusion/loop_fusion/src/pose_graph.h
++++ b/VINS/VINS-Fusion/loop_fusion/src/pose_graph.h
+@@ -12,6 +12,7 @@
+ #pragma once
+ 
+ #include <thread>
++#include <atomic>
+ #include <mutex>
+ #include <opencv2/opencv.hpp>
+ #include <eigen3/Eigen/Dense>
+@@ -58,6 +59,10 @@ public:
+ 	nav_msgs::Path base_path;
+ 	CameraPoseVisualization* posegraph_visualization;
+ 	void savePoseGraph();
++	// jackal_vio letvins_loop_fusion.patch: the keyframes' trajectories (VIO and loop-closed, TUM), the map
++	// points (VIO and loop-closed, PLY) and the loops, written to dir when the node stops
++	void saveResults(const std::string &dir);
++	std::atomic<bool> optimizing;  // an optimisation popped from optimize_buf is still running
+ 	void loadPoseGraph();
+ 	void publish();
+ 	Vector3d t_drift;
+diff --git a/VINS/VINS-Fusion/loop_fusion/src/pose_graph_node.cpp b/VINS/VINS-Fusion/loop_fusion/src/pose_graph_node.cpp
+index bc583e2..a6f3abe 100644
+--- a/VINS/VINS-Fusion/loop_fusion/src/pose_graph_node.cpp
++++ b/VINS/VINS-Fusion/loop_fusion/src/pose_graph_node.cpp
+@@ -24,6 +24,7 @@
+ #include <mutex>
+ #include <queue>
+ #include <thread>
++#include <unistd.h>
+ #include <eigen3/Eigen/Dense>
+ #include <opencv2/opencv.hpp>
+ #include <opencv2/core/eigen.hpp>
+@@ -50,6 +51,9 @@ int skip_cnt = 0;
+ bool load_flag = 0;
+ bool start_flag = 0;
+ double SKIP_DIS = 0;
++// jackal_vio letvins_loop_fusion.patch: from the config (keyframe_distance, renormalize_points, result_dir)
++int RENORMALIZE_POINTS = 0;
++std::string RESULT_DIR;
+ 
+ int VISUALIZATION_SHIFT_X;
+ int VISUALIZATION_SHIFT_Y;
+@@ -280,6 +284,12 @@ void process()
+                     point_buf.pop();
+                 point_msg = point_buf.front();
+                 point_buf.pop();
++                if (std::abs(image_msg->header.stamp.toSec() - pose_msg->header.stamp.toSec()) > 0.02)
++                {
++                    ROS_WARN_THROTTLE(5, "loop_fusion: the image nearest a keyframe pose is %.3f s away (td > 0?): "
++                                      "keyframe skipped", image_msg->header.stamp.toSec() - pose_msg->header.stamp.toSec());
++                    pose_msg = NULL;
++                }
+             }
+         }
+         m_buf.unlock();
+@@ -353,6 +363,20 @@ void process()
+                     p_2d_uv.x = point_msg->channels[i].values[2];
+                     p_2d_uv.y = point_msg->channels[i].values[3];
+                     p_id = point_msg->channels[i].values[4];
++                    if (RENORMALIZE_POINTS)
++                    {
++                        // OpenVINS's loop_feats: normalised coordinates 0 (left to the loop closure), and uv 0 for
++                        // the features cam0 doesn't see now: drop those, undistort the others with cam0's model
++                        if (p_2d_uv.x == 0 && p_2d_uv.y == 0)
++                        {
++                            point_3d.pop_back();
++                            continue;
++                        }
++                        Eigen::Vector3d ray;
++                        m_camera->liftProjective(Eigen::Vector2d(p_2d_uv.x, p_2d_uv.y), ray);
++                        p_2d_normal.x = ray.x() / ray.z();
++                        p_2d_normal.y = ray.y() / ray.z();
++                    }
+                     point_2d_normal.push_back(p_2d_normal);
+                     point_2d_uv.push_back(p_2d_uv);
+                     point_id.push_back(p_id);
+@@ -406,7 +430,6 @@ int main(int argc, char **argv)
+     VISUALIZATION_SHIFT_X = 0;
+     VISUALIZATION_SHIFT_Y = 0;
+     SKIP_CNT = 0;
+-    SKIP_DIS = 0;
+ 
+     if(argc != 2)
+     {
+@@ -423,7 +446,22 @@ int main(int argc, char **argv)
+     if(!fsSettings.isOpened())
+     {
+         std::cerr << "ERROR: Wrong path to settings" << std::endl;
++        return 1;
+     }
++    auto need = [&](const char *key) {  // jackal_vio: the patch's keys, no defaults
++        cv::FileNode node = fsSettings[key];
++        if (node.empty())
++        {
++            ROS_ERROR("loop_fusion: %s has no %s", config_file.c_str(), key);
++            exit(1);
++        }
++        return node;
++    };
++    SKIP_DIS = (double)need("keyframe_distance");
++    RENORMALIZE_POINTS = (int)need("renormalize_points");
++    need("result_dir") >> RESULT_DIR;
++    printf("keyframe_distance %.3f m, renormalize_points %d, result_dir %s\n", SKIP_DIS, RENORMALIZE_POINTS,
++           RESULT_DIR.c_str());
+ 
+     cameraposevisual.setScale(0.1);
+     cameraposevisual.setLineWidth(0.01);
+@@ -499,5 +537,10 @@ int main(int argc, char **argv)
+     
+     ros::spin();
+ 
+-    return 0;
++    // jackal_vio: the run's trajectories, map and loops when the node stops (SIGINT at the bag's end); then out
++    // at once, as the worker threads never end (a normal return would call std::terminate)
++    m_process.lock();
++    posegraph.saveResults(RESULT_DIR);
++    fflush(stdout);
++    _exit(0);
+ }

@@ -1,0 +1,105 @@
+<launch>
+  <!-- jackal_vio: what letvins.launch and openvins.launch share. The camera's images, raw or as the Jackal's JPEGs
+       republished as raw images under /jackal_vio, a bag played in place of the Jackal, the input recorded, and the
+       mocap ground truth. Included, not run on its own. -->
+  <arg name="camera" />       <!-- color | infra1 | stereo -->
+  <arg name="transport" />    <!-- raw | compressed -->
+  <arg name="prefix" />       <!-- "" (raw) or /jackal_vio (compressed): where the estimator reads the raw images -->
+  <arg name="bag" />          <!-- "" (live) or a ROS 1 bag, played with its clock -->
+  <arg name="rate" />
+  <arg name="record" />       <!-- true: rosbag record the input and the estimate into run_dir/run.bag -->
+  <arg name="run_dir" />
+  <arg name="estimate" />     <!-- the estimator's pose topic: recorded, and written to run_dir/trajectory.txt -->
+  <arg name="mocap_server" /> <!-- "" or the VRPN server (Motive): its rigid body mocap_body is the ground truth -->
+  <arg name="mocap_body" />
+  <arg name="odom_topic" />   <!-- none, or the Jackal's odometry (nav_msgs/Odometry), written to run_dir/odom.txt -->
+  <arg name="gnss_topic" />   <!-- none, or a GNSS fix (sensor_msgs/NavSatFix), written to run_dir/gnss.txt -->
+  <arg name="plot" />         <!-- true: live_plot.py's window (tracking image + top view against odom_topic) -->
+  <arg name="video" />        <!-- true (with plot): that window recorded to run_dir/view.mp4 -->
+  <arg name="tracking_image" /> <!-- the estimator's tracking image, shown in the plot -->
+  <arg name="loop_topic" />   <!-- none, or the loop-corrected odometry (/loop_fusion/odometry_rect): plotted, recorded -->
+  <!-- "none", not "": roslaunch drops a command-line arg with an empty value and would use the default instead -->
+  <arg name="odom" value="$(eval odom_topic not in ('', 'none'))" />
+  <arg name="gnss" value="$(eval gnss_topic not in ('', 'none'))" />
+  <arg name="odom_record" value="$(eval odom_topic if odom else '')" />
+  <arg name="gnss_record" value="$(eval gnss_topic if gnss else '')" />
+  <arg name="loop_record" value="$(eval loop_topic if loop_topic not in ('', 'none') else '')" />
+
+  <arg name="stereo" value="$(eval camera == 'stereo')" />
+  <arg name="infra" value="$(eval camera in ('infra1', 'stereo'))" />
+  <arg name="compressed" value="$(eval transport == 'compressed')" />
+  <arg name="play" value="$(eval bag != '')" />
+  <arg name="gt_topic" value="/vrpn_client_node/$(arg mocap_body)/pose" />
+
+  <!-- A bag: its clock. Played after 5 s, once the estimator has its config (vio_start.py reads it from the bag file)
+       and has subscribed. (No wait-for-subscribers: a recorded run.bag has topics nobody subscribes to, e.g. /tf.)
+       It ends the launch when it ends (required). -->
+  <param if="$(arg play)" name="/use_sim_time" value="true" />
+  <node if="$(arg play)" pkg="rosbag" type="play" name="bag_play" required="true" output="screen"
+        args="--clock -d 5 -r $(arg rate) $(arg bag)" />
+
+  <!-- The Jackal's JPEGs (image_transport compressed) back to raw images, under $(arg prefix) -->
+  <group if="$(arg compressed)">
+    <node unless="$(arg infra)" pkg="image_transport" type="republish" name="republish_color"
+          args="compressed in:=/camera/color/image_raw raw out:=$(arg prefix)/camera/color/image_raw" />
+    <node if="$(arg infra)" pkg="image_transport" type="republish" name="republish_infra1"
+          args="compressed in:=/camera/infra1/image_rect_raw raw out:=$(arg prefix)/camera/infra1/image_rect_raw" />
+    <node if="$(arg stereo)" pkg="image_transport" type="republish" name="republish_infra2"
+          args="compressed in:=/camera/infra2/image_rect_raw raw out:=$(arg prefix)/camera/infra2/image_rect_raw" />
+  </group>
+
+  <!-- Mocap ground truth (as jackal_hardware's README: vrpn_client_ros sample.launch) -->
+  <group if="$(eval mocap_server != '')">
+    <include file="$(find vrpn_client_ros)/launch/sample.launch">
+      <arg name="server" value="$(arg mocap_server)" />
+    </include>
+    <node pkg="jackal_vio" type="pose_to_tum.py" name="gt_to_tum" output="screen">
+      <param name="topic" value="$(arg gt_topic)" />
+      <param name="output" value="$(arg run_dir)/groundtruth.txt" />
+    </node>
+  </group>
+
+  <!-- Reference trajectories for eval_runs.py: the Jackal's odometry (TUM, its child frame, base_link) and the GNSS
+       fixes (raw: lat lon alt status std). Each waits for its topic; a topic that never comes leaves the file empty. -->
+  <node if="$(arg odom)" pkg="jackal_vio" type="pose_to_tum.py" name="odom_to_tum" output="screen">
+    <param name="topic" value="$(arg odom_topic)" />
+    <param name="output" value="$(arg run_dir)/odom.txt" />
+  </node>
+  <node if="$(arg gnss)" pkg="jackal_vio" type="navsat_to_txt.py" name="gnss_to_txt" output="screen">
+    <param name="topic" value="$(arg gnss_topic)" />
+    <param name="output" value="$(arg run_dir)/gnss.txt" />
+  </node>
+
+  <!-- The estimate as TUM (timestamp tx ty tz qx qy qz qw), for evo and eval_runs.py -->
+  <node pkg="jackal_vio" type="pose_to_tum.py" name="estimate_to_tum" output="screen">
+    <param name="topic" value="$(arg estimate)" />
+    <param name="output" value="$(arg run_dir)/trajectory.txt" />
+  </node>
+
+  <!-- The live view: the tracking image and a top view of the estimate (moved to base_link, started on the reference's
+       pose) against odom_topic, recorded to run_dir/view.mp4 at video_fps frames per second of the run's time.
+       period: seconds between redraws of the top view. -->
+  <node if="$(arg plot)" pkg="jackal_vio" type="live_plot.py" name="live_plot" output="screen">
+    <param name="run_dir" value="$(arg run_dir)" />
+    <param name="image_topic" value="$(arg tracking_image)" />
+    <param name="pose_topic" value="$(arg estimate)" />
+    <param name="reference_topic" value="$(eval odom_topic if odom else 'none')" />
+    <param name="loop_topic" value="$(eval loop_topic if loop_topic not in ('', 'none') else 'none')" />
+    <param name="eval_config" value="$(find jackal_vio)/config/eval.yaml" />
+    <param name="video" value="$(eval run_dir + '/view.mp4' if str(video).lower() in ('true', '1') else 'none')" />
+    <param name="video_fps" value="10" />
+    <param name="period" value="0.5" />
+  </node>
+
+  <!-- The input as it came over the network (JPEG topics with transport compressed), the camera calibration, the
+       Jackal's odometry and tf, the ground truth and the estimate. With bag:=..., the bag's topics again. -->
+  <arg name="image_suffix" value="$(eval '/compressed' if compressed else '')" />
+  <arg name="record_images" value="$(eval
+       ('/camera/infra1/image_rect_raw' + image_suffix + ' /camera/infra1/camera_info'
+        + (' /camera/infra2/image_rect_raw' + image_suffix + ' /camera/infra2/camera_info' if stereo else ''))
+       if infra else '/camera/color/image_raw' + image_suffix + ' /camera/color/camera_info')" />
+  <node if="$(arg record)" pkg="rosbag" type="record" name="run_record" output="screen"
+        args="-O $(arg run_dir)/run.bag $(arg record_images) /camera/imu /tf /tf_static $(arg odom_record)
+              /jackal_velocity_controller/odom /imu/data $(arg gnss_record) $(arg gt_topic) $(arg estimate)
+              $(arg loop_record)" />
+</launch>

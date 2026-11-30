@@ -1,0 +1,20 @@
+%YAML:1.0
+
+# loop_fusion behind OpenVINS or LET-VINS (loop:=true): VINS-Fusion's loop closure, LET-NET2's copy with
+# patches/letvins_loop_fusion.patch. It recognises a place it has seen before (BRIEF + DBoW2 on infra1's image, or the
+# colour image with camera color), checks the match geometrically (PnP on OpenVINS's 3D points) and then optimises a
+# 4-DoF pose graph (x, y, z, yaw: what VIO can't observe; roll and pitch come from gravity).
+# Loosely coupled: nothing goes back into the estimator. Its output is the estimator's odometry with the latest loop
+# correction applied, /loop_fusion/odometry_rect (the IMU's pose in the estimator's world frame), written to
+# data/runs/<run>/trajectory_rect.txt. It jumps when a loop closes.
+# vio_start.py (estimator loop_fusion) writes the run's data/runs/<run>/loop_fusion.yaml from the camera (cam0's
+# camera file, image topic and size) plus the fixed keys (imu 1, renormalize_points 1 behind OpenVINS, 0 LET-VINS,
+# output_path, result_dir, pose_graph_save_path, load_previous_pose_graph 0) and then this file, which must not set
+# any of those.
+# Edit these; they are read again at each start (no rebuild).
+
+keyframe_distance: 0.2  # [m] a pose becomes a keyframe only this far from the last one (OpenVINS sends a pose per
+                        # frame, 30 Hz; LET-VINS its own keyframes). The loop search skips the newest 50 keyframes, so a lap must be longer than
+                        # 50 x this (10 m at 0.2) before its start can be recognised. Turning on the spot adds none
+save_image: 0           # 1 = keep the keyframe images and publish /loop_fusion/match_image (each accepted loop's
+                        # matches, to check them in rqt_image_view), about 0.3 MB per keyframe

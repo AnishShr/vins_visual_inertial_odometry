@@ -1,0 +1,16 @@
+# vio_pose.py: the estimator's poses for other nodes (live and on bags), started by openvins.launch / letvins.launch.
+# Every key is required. Read at each start (no rebuild).
+#
+# The estimators publish the IMU's pose in a world frame of their own. vio_pose.py republishes it as body_frame's pose
+# in world_frame: z up along gravity, the origin at body_frame's first estimated pose, x along its heading then. The
+# raw and the loop-corrected track share that start, so they coincide until a loop closes.
+
+body_frame: camera_link        # the frame whose pose is published (child_frame_id); from /tf_static, its x axis
+                               # forward: camera_link (the RealSense, at the left infrared lens) or base_link (the robot)
+world_frame: vio_odom          # header.frame_id of everything below (no TF is broadcast for it)
+
+raw_odometry: /jackal_vio/odometry          # nav_msgs/Odometry, the estimator's own estimate
+raw_path: /jackal_vio/path                  # nav_msgs/Path of it (latched)
+loop_odometry: /jackal_vio/odometry_loop    # with loop:=true: the estimate with loop_fusion's loop corrections
+loop_path: /jackal_vio/path_loop
+path_spacing: 0.1              # [m] a path pose every this far; 0: no paths

@@ -1,0 +1,60 @@
+# setup_workspace.py: what it checks, fetches and builds. Every key is required; paths are relative to this file.
+#   ./setup_workspace.py --config setup.yaml [--dry-run] [check|sources|onnxruntime|build ...]
+
+workspace: catkin_ws                 # the catkin workspace (its src/ holds jackal_vio; the sources below go next to it)
+
+# Ubuntu 20.04 + ROS Noetic packages the build and the scripts need (check lists the missing ones; it runs no sudo).
+# ROS Noetic itself (ros-noetic-desktop or -desktop-full) is assumed.
+apt:
+  - git
+  - python3-catkin-tools             # catkin build
+  - python-is-python3                # the scripts start with #!/usr/bin/env python
+  - python3-yaml
+  - python3-numpy
+  - python3-matplotlib               # eval_runs.py, live_plot.py
+  - python3-opencv                   # cv2 (the one cv_bridge is built with)
+  - libceres-dev                     # LET-VINS, OpenVINS's initialiser, loop_fusion
+  - libeigen3-dev
+  - libgoogle-glog-dev
+  - libboost-system-dev
+  - libboost-filesystem-dev
+  - libboost-thread-dev
+  - libboost-date-time-dev
+  - ros-noetic-cv-bridge
+  - ros-noetic-image-transport
+  - ros-noetic-compressed-image-transport   # transport:=compressed (the Jackal's JPEGs over Wi-Fi)
+  - ros-noetic-tf
+  - ros-noetic-tf2-ros
+  - ros-noetic-rosbag
+
+# Python modules the scripts import (check imports them with ROS sourced); requirements.txt has the pip ones
+python_modules: [numpy, yaml, matplotlib, cv2, rospy, rosbag, rostopic, tf2_ros, catkin]
+
+# Upstream sources: git submodules of this repository (.gitmodules), pinned at the tested commits. sources initialises
+# each, applies the patches (in this order) and copies the files (this repository's path -> the submodule's path).
+# A submodule it has patched carries .jackal_vio_patched (the list it applied); then it is left as it is.
+sources:
+  - path: catkin_ws/src/open_vins    # rpng/open_vins v2.7, stock (ov_core, ov_init, ov_msckf)
+    patches: []
+    files: {}
+  - path: catkin_ws/src/LET-NET2     # linyicheng1/LET-NET2 4713802
+    patches:                         # LET-NET2's VINS-Fusion (packages let_vins, camera_models, loop_fusion)
+      - catkin_ws/src/jackal_vio/patches/letvins_ros1.patch         # LET-VINS on ROS 1, LET-NET2 in ONNX Runtime
+      - catkin_ws/src/jackal_vio/patches/letvins_loop_fusion.patch  # loop_fusion behind OpenVINS / LET-VINS
+      - catkin_ws/src/jackal_vio/patches/letvins_noetic.patch       # OpenCV 4, ONNXRUNTIME_ROOTDIR
+    files:
+      catkin_ws/src/jackal_vio/models/letnet2_desc.onnx: weight/letnet2_desc.onnx   # LET-NET2 as ONNX
+
+# ONNX Runtime for LET-NET2: Microsoft's GPU build for Linux (CUDA 12, cuDNN 9), which also runs on the CPU. From
+# NuGet (a zip), since github.com/microsoft/onnxruntime answers 404 (2026-11). Unpacked to <dir>/include, <dir>/lib.
+onnxruntime:
+  url: https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.linux/1.22.0/microsoft.ml.onnxruntime.gpu.linux.1.22.0.nupkg
+  dir: onnxruntime-linux-x64-gpu-1.22.0
+  include: buildTransitive/native/include/   # the headers, in the package
+  lib: runtimes/linux-x64/native/            # the libraries, in the package
+  soname: libonnxruntime.so.1                # linked as this: a link to libonnxruntime.so
+
+catkin:
+  extend: /opt/ros/noetic
+  cmake_args: [-DCMAKE_BUILD_TYPE=Release, -DENABLE_ARUCO_TAGS=OFF]   # + -DONNXRUNTIME_ROOTDIR=<onnxruntime.dir>
+  packages: [ov_msckf, let_vins, loop_fusion, jackal_vio]             # and what they depend on

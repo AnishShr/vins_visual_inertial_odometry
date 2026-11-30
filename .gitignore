@@ -1,0 +1,13 @@
+# built by catkin (setup_workspace.py build)
+catkin_ws/build/
+catkin_ws/devel/
+catkin_ws/install/
+catkin_ws/logs/
+catkin_ws/.catkin_tools/
+# downloaded by setup_workspace.py onnxruntime
+onnxruntime-*/
+*.nupkg.part
+# runs, evaluations, bags (the launch files' data folder)
+data/
+__pycache__/
+*.pyc

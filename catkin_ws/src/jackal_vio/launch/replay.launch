@@ -1,0 +1,61 @@
+<launch>
+  <!-- LET-VINS or OpenVINS on a recorded bag (default: vio_test_2, outdoors, infra1/2 + IMU + the Jackal's odometry).
+       Runs on a roscore of its own, with the bag's clock: export ROS_MASTER_URI=http://localhost:11311 first (the launch
+       stops otherwise). Then:
+         roslaunch jackal_vio replay.launch vio:=letvins run:=vt2_letvins_1
+         roslaunch jackal_vio replay.launch vio:=openvins run:=vt2_openvins_1
+       bag:=<path> (default data/bags/vio_test_2.bag).
+
+       The settings come from the same config files as a live run (vio.launch), read again at each start:
+         vio:=letvins    config/letvins.yaml
+         vio:=openvins   config/openvins/ (estimator_config.yaml, kalibr_imu_chain.yaml); with front_end let also
+                         config/let_image.yaml
+       The camera calibration comes from the bag's camera_info and /tf_static (vio_start.py reads the bag file).
+
+       Output in data/runs/<run>/: trajectory.txt, odom.txt (/odometry/filtered), camera_frames.yaml, the run's config,
+       timing (view.mp4 with video:=true). Compare runs with eval_runs.py <run> ... (reference: odom = /odometry/filtered).
+       The launch ends when the bag ends (bag_play is required): an estimator that has fallen behind loses the rest, so
+       replay on AC power, or slower with rate:=0.5.
+       run has no default: a fixed name would overwrite the last run's files. Give each run a new name.
+       GNSS is off: the bag's /gps/fix is a plain fix without RTK (and gps_common/GPSFix, which gnss.txt can't read). -->
+  <arg name="vio" />                          <!-- letvins | openvins -->
+  <arg name="run" />                          <!-- the run's folder in data/runs; a new name each run -->
+  <arg name="data" default="$(find jackal_vio)/../../../data" />  <!-- data/ in the repository (next to catkin_ws) -->
+  <arg name="bag" default="$(arg data)/bags/vio_test_2.bag" />
+  <arg name="camera" default="stereo" />      <!-- stereo (infra1/2 + IMU) | infra1 (left infrared + IMU) -->
+  <arg name="front_end" default="$(eval 'let' if vio == 'letvins' else 'klt')" />
+                                              <!-- letvins: let (LET-NET2) | klt (plain VINS-Fusion);
+                                                   openvins: klt (stock) | let (on LET-NET2's maps) -->
+  <arg name="transport" default="raw" />      <!-- raw: the bag has raw images | compressed: a run.bag of a Wi-Fi run -->
+  <arg name="rate" default="1.0" />           <!-- bag playback rate -->
+  <arg name="plot" default="true" />          <!-- live view: tracking image + top view against odom_topic -->
+  <arg name="video" default="false" />        <!-- true, with plot: record it to data/runs/<run>/view.mp4 -->
+  <arg name="record" default="false" />       <!-- rosbag the input again + the estimate to run.bag (2.6 GB here) -->
+  <arg name="rviz" default="false" />
+  <arg name="odom_topic" default="/odometry/filtered" />  <!-- reference -> odom.txt; none: off -->
+  <arg name="gnss_topic" default="none" />    <!-- a NavSatFix topic -> gnss.txt, once a bag has RTK fixes -->
+  <arg name="loop" default="false" />         <!-- true: loop closure behind the estimator, /loop_fusion/odometry_rect -> trajectory_rect.txt -->
+  <arg name="check_vio" value="$(eval {'letvins': 1, 'openvins': 1}[vio])" />  <!-- stops on a typo in vio -->
+  <!-- Stops unless the roscore is this machine's own: a replay publishes the bag's /tf, /clock and odometry, which must
+       never reach the Jackal's roscore. Natively: export ROS_MASTER_URI=http://localhost:11311 in this terminal first. -->
+  <arg name="master_uri" value="$(optenv ROS_MASTER_URI)" />
+  <arg name="check_master" value="$(eval {'local': 1}['local' if ('localhost' in master_uri or '127.0.0.1' in master_uri) else 'ROS_MASTER_URI ' + master_uri + ' is not this machine: export ROS_MASTER_URI=http://localhost:11311 before a replay'])" />
+
+  <include file="$(find jackal_vio)/launch/$(arg vio).launch">
+    <arg name="camera" value="$(arg camera)" />
+    <arg name="run" value="$(arg run)" />
+    <arg name="data" value="$(arg data)" />
+    <arg name="bag" value="$(arg bag)" />
+    <arg name="rate" value="$(arg rate)" />
+    <arg name="front_end" value="$(arg front_end)" />
+    <arg name="transport" value="$(arg transport)" />
+    <arg name="plot" value="$(arg plot)" />
+    <arg name="video" value="$(arg video)" />
+    <arg name="record" value="$(arg record)" />
+    <arg name="rviz" value="$(arg rviz)" />
+    <arg name="odom_topic" value="$(arg odom_topic)" />
+    <arg name="gnss_topic" value="$(arg gnss_topic)" />
+    <arg name="loop" value="$(arg loop)" />
+    <arg name="mocap_server" value="" />
+  </include>
+</launch>

@@ -1,2 +1,135 @@
 # vins_visual_inertial_odometry
-Implementation of a number of stereo visual inertial odometry system
+
+Stereo visual-inertial odometry for a Clearpath Jackal with an Intel RealSense D435i, on ROS Noetic. It runs
+**OpenVINS** or **LET-VINS** on the camera's two infrared images and its IMU, optionally with **loop closure and a
+pose graph**. It publishes the camera's pose, both the raw estimate and the loop-corrected one, and it can replay
+recorded bags and evaluate them against the Jackal's `/odometry/filtered`.
+
+Everything is built and run natively on the Jackal laptop:
+
+| | |
+|---|---|
+| OS | Ubuntu 20.04 |
+| ROS | ROS Noetic |
+| GPU | NVIDIA RTX 3080, CUDA 12.4 (cuDNN 9 for LET-NET2 on the GPU) |
+| Robot | Clearpath Jackal: its PC runs the roscore and the RealSense driver; the Jackal laptop joins that roscore |
+| Camera | Intel RealSense D435i: infra1 + infra2 640x480 at 30 Hz, IMU at 200 Hz, IR projector off |
+
+## What it runs
+
+| estimator | how it estimates | front ends (`front_end:=`) |
+|---|---|---|
+| `openvins` | [OpenVINS](https://github.com/rpng/open_vins) v2.7, stock: MSCKF filter | `klt` (default): KLT on the images; `let`: KLT on LET-NET2's feature maps |
+| `letvins` | [LET-NET2](https://github.com/linyicheng1/LET-NET2)'s VINS-Fusion: sliding-window optimisation (local bundle adjustment of the last 10 keyframes, visual + IMU) | `let` (default): KLT on LET-NET2's feature maps; `klt`: plain VINS-Fusion |
+| `loop:=true` | VINS-Fusion's `loop_fusion` behind either: place recognition (BRIEF + DBoW2), a geometric check (PnP), a 4-DoF pose graph (x, y, z, yaw) | |
+
+LET-NET2 runs in ONNX Runtime, on the CPU or on the GPU (`let_device` in `config/letvins.yaml`; see
+[docs/configuration.md](docs/configuration.md)). The camera calibration comes from the camera itself (`camera_info`
+and `/tf_static`, factory values), read when a run starts.
+
+## Quick start
+
+```bash
+git clone --recursive git@github.com:AnishShr/vins_visual_inertial_odometry.git
+cd vins_visual_inertial_odometry
+python3 -m pip install --user -r requirements.txt
+./setup_workspace.py --config setup.yaml      # check the apt packages, patch the submodules, ONNX Runtime, catkin build
+source catkin_ws/devel/setup.bash
+```
+
+Replay a bag and compare with the Jackal's odometry (a roscore of its own, never the Jackal's):
+
+```bash
+export ROS_MASTER_URI=http://localhost:11311 ROS_IP=127.0.0.1
+roslaunch jackal_vio replay.launch vio:=openvins run:=test_ov bag:=/path/to/bag.bag
+rosrun jackal_vio eval_runs.py --config $(rospack find jackal_vio)/config/eval.yaml test_ov
+```
+
+Live, on the Jackal's roscore:
+
+```bash
+export ROS_MASTER_URI=http://<Jackal IP>:11311 ROS_IP=<Jackal laptop IP>
+roslaunch jackal_vio vio.launch vio:=letvins          # publishes /jackal_vio/odometry and /jackal_vio/odometry_loop
+```
+
+## Documentation
+
+| | |
+|---|---|
+| [docs/installation.md](docs/installation.md) | system packages, Python packages, ONNX Runtime GPU (in general, and what was done on the Jackal laptop), building, updating |
+| [docs/usage.md](docs/usage.md) | the camera on the Jackal, recording bags, replaying, evaluating, loop closure, running live, published topics and frames |
+| [docs/configuration.md](docs/configuration.md) | CPU or GPU for LET-VINS, the config files, the launch arguments, calibration |
+| [docs/troubleshooting.md](docs/troubleshooting.md) | known problems and their fixes |
+
+## Repository layout
+
+```
+setup.yaml, setup_workspace.py      one-step setup: check | sources | onnxruntime | build (setup.yaml says what)
+requirements.txt                    Python packages (pip)
+catkin_ws/src/jackal_vio/           this project's ROS package
+  launch/                           replay.launch (bags), vio.launch (live), openvins.launch, letvins.launch, input.launch
+  config/                           letvins.yaml, openvins/, let_image.yaml, loop_fusion.yaml, pose_output.yaml, eval.yaml
+  scripts/                          vio_start.py (config from the camera, then the estimator), vio_pose.py (published
+                                    poses), live_plot.py, eval_runs.py, pose_to_tum.py, navsat_to_txt.py
+  patches/                          changes to LET-NET2 (applied by setup_workspace.py sources)
+  models/letnet2_desc.onnx          LET-NET2 as ONNX
+  jackal/rs_vio.launch              the camera launch for the Jackal
+catkin_ws/src/open_vins/            submodule: rpng/open_vins v2.7
+catkin_ws/src/LET-NET2/             submodule: linyicheng1/LET-NET2 4713802
+onnxruntime-linux-x64-gpu-1.22.0/   ONNX Runtime (downloaded by setup; not in git)
+data/                               runs, evaluations, bags (not in git)
+docs/
+```
+
+## Third-party code: git submodules
+
+Existing repositories are added as **git submodules**, pinned at the commit that was tested, not copied in:
+
+| submodule | upstream | pinned at |
+|---|---|---|
+| `catkin_ws/src/open_vins` | https://github.com/rpng/open_vins | `v2.7` (93adc24) |
+| `catkin_ws/src/LET-NET2` | https://github.com/linyicheng1/LET-NET2 | `4713802` |
+
+Changes to a submodule's code are kept as patches in `catkin_ws/src/jackal_vio/patches/` and applied by
+`./setup_workspace.py --config setup.yaml sources`, which also marks the submodule as patched
+(`.jackal_vio_patched`). The submodules have `ignore = dirty` in `.gitmodules`, so their patched files don't show up
+in `git status`.
+
+To add another existing repository, add it as a submodule in the same way:
+
+```bash
+git submodule add https://github.com/<owner>/<repo>.git catkin_ws/src/<repo>
+git -C catkin_ws/src/<repo> checkout <tested tag or commit>
+git config -f .gitmodules submodule.catkin_ws/src/<repo>.ignore dirty
+git add .gitmodules catkin_ws/src/<repo>
+```
+
+Then list it under `sources:` in `setup.yaml` (with its patches, if it needs changes) and its packages under
+`catkin.packages`.
+
+After pulling this repository: `git submodule update --init`. If the patches changed, reset the patched submodule
+and apply them again (`setup_workspace.py` tells you when):
+
+```bash
+git -C catkin_ws/src/LET-NET2 reset --hard && git -C catkin_ws/src/LET-NET2 clean -fdx
+./setup_workspace.py --config setup.yaml sources build
+```
+
+## Status (2026-11-30)
+
+| | |
+|---|---|
+| OpenVINS, stereo, bag replay on the Jackal laptop | runs in real time: 6.9 ms per frame. On a 97.5 m out-and-back drive (114 s), 1.0 m final error (1.0 %) and 1.78 m ATE against `/odometry/filtered`, both starting at the same pose |
+| LET-VINS, stereo, bag replay on the Jackal laptop | builds and runs (LET-NET2 on the CPU); GPU setup done, not yet confirmed; not yet evaluated |
+| Loop closure (`loop:=true`) | included for both estimators; not yet run on the Jackal laptop |
+| Live (`vio.launch`, published poses) | not yet run |
+
+Open question: on two bags, both estimators measured the drive about 7 % shorter than the Jackal's odometry. Drive a
+tape-measured straight to tell which one is right.
+
+## Upstream projects and licences
+
+- [OpenVINS](https://github.com/rpng/open_vins) (GPL-3.0)
+- [LET-NET2](https://github.com/linyicheng1/LET-NET2) (MIT), which includes
+  [VINS-Fusion](https://github.com/HKUST-Aerial-Robotics/VINS-Fusion) (GPL-3.0)
+- [ONNX Runtime](https://onnxruntime.ai) (MIT)

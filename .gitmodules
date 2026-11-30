@@ -1,0 +1,8 @@
+[submodule "catkin_ws/src/open_vins"]
+	path = catkin_ws/src/open_vins
+	url = https://github.com/rpng/open_vins.git
+	ignore = dirty
+[submodule "catkin_ws/src/LET-NET2"]
+	path = catkin_ws/src/LET-NET2
+	url = https://github.com/linyicheng1/LET-NET2.git
+	ignore = dirty

@@ -1,0 +1,69 @@
+# Troubleshooting
+
+### CMake: `Imported target "Boost::system" includes non-existent path "/include"`
+
+catkin ran `/bin/cmake` instead of `/usr/bin/cmake`: `/bin` comes before `/usr/bin` in `PATH` (`which -a cmake` lists
+`/bin/cmake` first). On Ubuntu 20.04 `/bin` is a link to `/usr/bin`, but CMake started as `/bin/cmake` takes `/` as its
+prefix, finds Boost's (and OpenCV's, Ceres's) CMake files through `/lib` and computes their include folder as
+`/include`. `setup_workspace.py build` puts `/usr/bin` first itself. By hand:
+
+```bash
+export PATH=/usr/bin:$PATH
+cd catkin_ws && catkin clean -y && catkin build ov_msckf let_vins loop_fusion jackal_vio
+```
+
+`catkin clean` is needed once: the CMake cache keeps the wrong paths. For good, fix the line in `~/.bashrc` (or
+`~/.profile`) that puts `/bin` first.
+
+### `ROS_MASTER_URI ... is not this machine` (replay.launch)
+
+On purpose: a replay must run on a roscore of its own, or the bag's `/tf`, `/clock` and odometry go onto the Jackal's
+roscore. `export ROS_MASTER_URI=http://localhost:11311 ROS_IP=127.0.0.1` in that terminal.
+
+### `Invalid <arg> tag: ... vio is not defined`
+
+The launch didn't get `vio:=`. Write it exactly as `vio:=openvins` (`:=`, no spaces). A command split over lines with
+`\` followed by a space loses everything after that line.
+
+### LET-VINS runs on the CPU although the GPU was chosen
+
+`let_device` is `"cpu"`: check `grep let_device data/runs/<run>/letvins.yaml`. A `git pull`, a `git checkout` of the
+config or a new copy of the package resets the file to the repository's version. See
+[configuration.md](configuration.md#cpu-or-gpu-for-let-net2).
+
+### LET-VINS stops at start with an ONNX Runtime CUDA error
+
+A GPU library is missing: `ldd onnxruntime-linux-x64-gpu-1.22.0/lib/libonnxruntime_providers_cuda.so | grep "not found"`.
+CUDA libraries: `export LD_LIBRARY_PATH=/usr/local/cuda-12.4/lib64:$LD_LIBRARY_PATH`. cuDNN 9:
+`sudo apt install libcudnn9-cuda-12`. Or use `let_device: "cpu"`.
+
+### The ONNX Runtime download fails (404)
+
+github.com/microsoft/onnxruntime answered 404 in 2026-11, so `setup.yaml` takes the same build from NuGet. If NuGet
+fails too, put any ONNX Runtime 1.2x Linux GPU build (C/C++ library) in `onnxruntime-linux-x64-gpu-1.22.0/` with
+`include/` and `lib/` ([installation.md](installation.md#5-onnx-runtime-with-gpu-support-onnxruntime)), or change
+`onnxruntime:` in `setup.yaml`.
+
+### `/usr/bin/env: 'python': No such file or directory`
+
+`sudo apt install python-is-python3` (the scripts start with `#!/usr/bin/env python`).
+
+### The estimate doesn't cover the whole bag (`cover` well under 100 %)
+
+The estimator fell behind and the launch ended with the bag. Check the time per frame (usage.md, section 7). For
+LET-VINS, use the GPU or more `let_threads`. Or replay at `rate:=0.5`. Keep the laptop on AC power: on battery it ran
+about 1.5 times slower.
+
+### `loops.txt` is empty
+
+No place was recognised. A loop needs the robot back where it was before, facing the same way, after more than about
+10 m of driving. Drive the same route twice in the same direction.
+
+### `setup_workspace.py sources`: "patched with other patches" / "has local changes"
+
+The patches changed (after a pull), or the submodule was edited. Reset it and apply them again:
+
+```bash
+git -C catkin_ws/src/LET-NET2 reset --hard && git -C catkin_ws/src/LET-NET2 clean -fdx
+./setup_workspace.py --config setup.yaml sources build
+```

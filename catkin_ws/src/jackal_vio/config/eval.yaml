@@ -1,0 +1,46 @@
+# eval_runs.py: runs (data/runs/<run>) against a reference trajectory recorded in the same run. Every key is required.
+#   rosrun jackal_vio eval_runs.py --config $(rospack find jackal_vio)/config/eval.yaml <run> [<run> ...]
+# The estimate (trajectory.txt) is the IMU's pose. It is moved to the reference's point on the robot with the camera
+# mount below and the run's camera_frames.yaml (the RealSense's own /tf_static), then aligned and compared.
+
+reference: odom        # odom: odom.txt (/odometry/filtered, base_link; wheels + the Jackal's IMU, drifts, not ground truth)
+                       # gnss: gnss.txt (NavSatFix -> local ENU at the first good fix; position of ANT1)
+                       # mocap: groundtruth.txt (VRPN rigid body, taken as base_link)
+
+base_frame: base_link
+mount:                 # base_link -> the RealSense's root frame (camera_link: x forward, y left, z up, at the left
+                       # infrared lens). MEASURE IT ON THE ROBOT. Not used if the run's camera_frames.yaml already has
+                       # base_link as root (a URDF that publishes the mount).
+  child: camera_link
+  xyz: [0.0, 0.0, 0.0]          # [m]
+  yaw_pitch_roll: [0.0, 0.0, 0.0]  # [rad], as static_transform_publisher's "x y z yaw pitch roll"
+
+gnss:
+  # The point the GNSS position refers to, in base_link [m]. simpleRTK3B Compass (Unicore UM982): ANT1, the master
+  # antenna ("antenna of positioning" in Unicore's pin table); its heading is the clockwise angle from true north to
+  # the baseline ANT1 -> ANT2, so ANT2 doesn't enter the position comparison. MEASURE ANT1 ON THE ROBOT (its phase
+  # centre, roughly the middle of the antenna's top). The stock Jackal GPS (navsat_link in the URDF) would be
+  # [-0.180, 0.126, 0.1815].
+  antenna_in_base: [0.0, 0.0, 0.0]
+  min_status: 0        # fixes with a lower NavSatStatus are dropped (-1 none, 0 fix, 1 SBAS, 2 GBAS). Drivers differ in
+                       # what they map RTK fixed/float to (nmea_navsat_driver: both GBAS), so use max_std to keep fixed only
+  max_std: 0.0         # [m] fixes with a larger horizontal std (position_covariance) are dropped; 0: no check
+                       # (RTK fixed is ~0.01-0.02 m, float decimetres, a plain GPS metres)
+
+time_offset: 0.0       # [s] added to the estimate's stamps (camera, odometry and GNSS are all stamped on the Jackal)
+max_gap: 0.2           # [s] a reference stamp is used only if estimate poses within this gap bracket it
+
+align:
+  method: start        # start: nothing fitted; the reference's first pose is the origin (x forward), and each
+                       #   estimate starts on the reference's pose at its first stamp (odom or mocap; not gnss)
+                       # posyaw: fitted yaw + translation (4 DoF, what VIO can observe), se3: rigid, sim3: rigid + scale
+  first_s: 0.0         # fitted methods: 0 fits on the whole run (ATE); > 0 on its first seconds only (drift)
+errors: horizontal     # horizontal (x-y; odom is 2D, GNSS height is noisy) or 3d
+
+save: false            # false: print the table and show the figure, write nothing | true (or --save): also write
+                       # eval_<date>.png and .txt to output_dir
+output_dir: ../../../../data/eval   # with save: relative to this file: the repository's data/eval
+title: ""              # "": the runs' names
+dpi: 150
+show: true             # open the figure in a window (needs a display)
+colors: ["#E6B800", "#1F5FD6", "#D62728", "#E377C2", "#8C564B"]  # runs in order: yellow, blue, red, pink, brown

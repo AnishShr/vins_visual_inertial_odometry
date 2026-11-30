@@ -1,0 +1,48 @@
+%YAML:1.0
+
+# LET-VINS (let_vins: LET-NET2 + VINS-Fusion on ROS Noetic) settings for the Jackal's D435i. Edit this file to tune
+# it. jackal_vio's vio_start.py writes the run's config (data/runs/<run>/letvins.yaml) from what the camera gives
+# (num_of_cam, image/IMU topics, image size, cam0/1 calibration files, body_T_cam0/1 from /tf_static), the launch's
+# front_end (flow_type 0 klt, 2 let) and the run's paths (output_path, timing_path), then this file.
+# Values as LET-NET2's own configs.
+# This file must not set any of the keys above (vio_start.py stops if it does).
+
+#common parameters
+imu: 1                  # 1: VIO (camera + IMU)
+
+#feature tracker parameters
+max_cnt: 150            # max features tracked (GFTT tops up to this)
+min_dist: 30            # min distance between features [px], for 640 px wide images (vio_start.py scales it to the width)
+F_threshold: 1.0        # ransac threshold (pixel); LET-NET2's tracker doesn't call rejectWithF, so unused, as upstream
+show_track: 1           # publish the tracking image (~image_track)
+flow_back: 1            # forward and backward optical flow (0.5 px check)
+detector: "gftt"        # new features: gftt (cv::goodFeaturesToTrack) or superpoint (needs superpoint_model)
+detect_on: "image"      # the image the detector runs on: image (grey camera image) or let (LET-NET2's map as grey)
+draw_on: "image"        # what ~image_track draws the tracks on: image or let (LET-NET2's maps, front_end let only)
+
+#LET-NET2 (front_end let) in ONNX Runtime
+let_model: "weight/letnet2_desc.onnx"   # relative to the LET-NET2 repository
+let_device: "cpu"       # cpu | cuda (the GPU: ONNX Runtime's GPU build with CUDA 12 and cuDNN 9, docs/configuration.md)
+let_threads: 4          # ONNX Runtime CPU threads (0: its default, all cores)
+
+#optimization parameters
+multiple_thread: 1      # 1: the back end in its own thread (LET-NET2's default)
+max_solver_time: 0.04   # max solver time per solve [s] (real time)
+max_num_iterations: 8   # max solver iterations
+keyframe_parallax: 10.0 # keyframe selection threshold [px]
+
+#extrinsic and time offset: static (fixed calibration from the driver)
+estimate_extrinsic: 0   # 0: trust body_T_cam0/1 (the driver's /tf_static), 1: refine them online
+estimate_td: 0          # 0: fixed td, 1: refine it online
+td: 0.0                 # [s] image clock + td = IMU clock
+
+#imu parameters (VINS-Fusion's realsense_d435i values)
+acc_n: 0.1              # accelerometer measurement noise standard deviation
+gyr_n: 0.01             # gyroscope measurement noise standard deviation
+acc_w: 0.001            # accelerometer bias random walk noise standard deviation
+gyr_w: 0.0001           # gyroscope bias random walk noise standard deviation
+g_norm: 9.81            # gravity magnitude
+
+#loop closure: not here; loop_fusion runs next to LET-VINS with launch arg loop:=true (config/loop_fusion.yaml)
+load_previous_pose_graph: 0
+save_image: 0

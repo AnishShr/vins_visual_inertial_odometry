@@ -1,0 +1,120 @@
+<launch>
+  <!-- OpenVINS v2.7 (stock) on the Jackal's D435i, live (the Jackal's roscore) or on a bag. vio_start.py writes the run's
+       config folder from the camera (camera_info, /tf_static) and config/openvins/ (edit those files to tune), then
+       becomes run_subscribe_msckf.
+         roslaunch jackal_vio openvins.launch camera:=stereo run:=test1                   # infra1/2 + IMU, KLT
+         roslaunch jackal_vio openvins.launch camera:=color front_end:=let run:=test2     # colour + IMU, on LET-NET2 maps
+       front_end let: let_image_node turns each camera image into LET-NET2's map (config/let_image.yaml) on
+       /let_net/<image topic>, and stock OpenVINS tracks on those (histogram_method NONE).
+       Output in data/runs/<run>/: openvins/ (the config), trajectory.txt (TUM, ~poseimu), openvins_timing.txt,
+       let_image_timing.txt (front_end let), groundtruth.txt (mocap_server), odom.txt
+       (odom_topic), gnss.txt (gnss_topic), camera_frames.yaml, run.bag (record:=true).
+       Topics: /ov_msckf/poseimu, odomimu, pathimu, trackhist, ...; vio_pose.py: /jackal_vio/odometry, path
+       (+ odometry_loop, path_loop with loop:=true), camera_link's pose from zero (config/pose_output.yaml)
+       loop:=true adds loop_fusion (VINS-Fusion's loop closure + 4-DoF pose graph, config/loop_fusion.yaml) behind
+       OpenVINS, loosely coupled: /loop_fusion/odometry_rect is OpenVINS's odometry (/ov_msckf/odomimu, IMU rate) with
+       the latest loop correction applied -> trajectory_rect.txt; it jumps when a loop closes. When the launch ends,
+       loop_fusion writes trajectory_keyframes.txt / trajectory_loop.txt (its keyframes before / after the pose graph),
+       loops.txt (the accepted loops), map_vio.ply / map_loop.ply. Evaluate with
+       eval_runs.py <run> <run>:trajectory_rect.txt -->
+  <arg name="camera" />                  <!-- color (colour + IMU) | infra1 (left infrared + IMU) | stereo (infra1/2 + IMU) -->
+  <arg name="run" />                     <!-- the run's folder name in data/runs -->
+  <arg name="front_end" default="klt" /> <!-- klt: OpenVINS on the images | let: on LET-NET2's maps (let_image_node) -->
+  <arg name="transport" default="compressed" /> <!-- compressed: the Jackal's JPEGs over the Wi-Fi | raw -->
+  <arg name="bag" default="" />          <!-- a ROS 1 bag instead of the Jackal (on a roscore of its own: replay.launch) -->
+  <arg name="rate" default="1.0" />      <!-- bag playback rate -->
+  <arg name="record" default="false" />  <!-- record the input and the estimate into data/runs/<run>/run.bag -->
+  <arg name="rviz" default="true" />
+  <arg name="plot" default="false" />    <!-- live_plot.py: tracking image + top view against odom_topic -->
+  <arg name="video" default="true" />    <!-- with plot: record that window to data/runs/<run>/view.mp4 -->
+  <arg name="mocap_server" default="" /> <!-- VRPN server (Motive) for the ground truth, e.g. <Motive PC IP> -->
+  <arg name="mocap_body" default="jackal" />
+  <arg name="odom_topic" default="/odometry/filtered" /> <!-- reference: the Jackal's EKF odometry -> odom.txt (none: off) -->
+  <arg name="gnss_topic" default="/navsat/fix" />        <!-- reference: GNSS (NavSatFix) -> gnss.txt (none: off) -->
+  <arg name="loop" default="false" />    <!-- true: loop_fusion behind OpenVINS (loop closure, config/loop_fusion.yaml) -->
+  <arg name="template" default="$(find jackal_vio)/config/openvins" />
+  <arg name="loop_settings" default="$(find jackal_vio)/config/loop_fusion.yaml" />
+  <arg name="let_settings" default="$(find jackal_vio)/config/let_image.yaml" />
+  <arg name="pose_settings" default="$(find jackal_vio)/config/pose_output.yaml" />
+  <arg name="data" default="$(find jackal_vio)/../../../data" />  <!-- data/ in the repository (next to catkin_ws) -->
+
+  <arg name="run_dir" value="$(arg data)/runs/$(arg run)" />
+  <arg name="prefix" value="$(eval '/jackal_vio' if transport == 'compressed' else '')" />
+  <arg name="check" value="$(eval {'color': 1, 'infra1': 1, 'stereo': 1}[camera] + {'let': 1, 'klt': 1}[front_end]
+                                  + {'compressed': 1, 'raw': 1}[transport]
+                                  + {'true': 1, 'false': 1, '1': 1, '0': 1}[str(loop).lower()])" />
+                                         <!-- stops on a typo in these args -->
+  <arg name="loop_on" value="$(eval str(loop).lower() in ('true', '1'))" />
+
+  <include file="$(find jackal_vio)/launch/input.launch">
+    <arg name="camera" value="$(arg camera)" />
+    <arg name="transport" value="$(arg transport)" />
+    <arg name="prefix" value="$(arg prefix)" />
+    <arg name="bag" value="$(arg bag)" />
+    <arg name="rate" value="$(arg rate)" />
+    <arg name="record" value="$(arg record)" />
+    <arg name="run_dir" value="$(arg run_dir)" />
+    <arg name="estimate" value="/ov_msckf/poseimu" />
+    <arg name="mocap_server" value="$(arg mocap_server)" />
+    <arg name="mocap_body" value="$(arg mocap_body)" />
+    <arg name="odom_topic" value="$(arg odom_topic)" />
+    <arg name="gnss_topic" value="$(arg gnss_topic)" />
+    <arg name="plot" value="$(arg plot)" />
+    <arg name="video" value="$(arg video)" />
+    <arg name="tracking_image" value="/ov_msckf/trackhist" />
+    <arg name="loop_topic" value="$(eval '/loop_fusion/odometry_rect' if str(loop).lower() in ('true', '1') else 'none')" />
+  </include>
+
+  <!-- front_end let: LET-NET2's maps of the camera images on /let_net/<image topic> (vio_start.py's LET_PREFIX) -->
+  <node if="$(eval front_end == 'let')" pkg="let_vins" type="let_image_node" name="let_image_node" output="screen"
+        required="true">
+    <rosparam command="load" file="$(arg let_settings)" subst_value="true" />
+    <param name="output_prefix" value="/let_net" />
+    <param name="timing_path" value="$(arg run_dir)/let_image_timing.txt" />
+    <rosparam if="$(eval camera == 'color')" subst_value="true">
+      input_topics: [$(arg prefix)/camera/color/image_raw]
+    </rosparam>
+    <rosparam if="$(eval camera == 'infra1')" subst_value="true">
+      input_topics: [$(arg prefix)/camera/infra1/image_rect_raw]
+    </rosparam>
+    <rosparam if="$(eval camera == 'stereo')" subst_value="true">
+      input_topics: [$(arg prefix)/camera/infra1/image_rect_raw, $(arg prefix)/camera/infra2/image_rect_raw]
+    </rosparam>
+  </node>
+
+  <node pkg="jackal_vio" type="vio_start.py" name="ov_msckf" output="screen" required="true"
+        args="openvins --camera $(arg camera) --front-end $(arg front_end) --template $(arg template)
+              --run-dir $(arg run_dir) --bag=$(arg bag) --input-prefix=$(arg prefix)" />
+
+  <!-- loop:=true: loop_fusion, started by its own vio_start.py (it writes run_dir/loop_fusion.yaml from cam0's
+       camera_info and config/loop_fusion.yaml, then becomes loop_fusion_node). It reads VINS-Fusion's topics, which
+       OpenVINS publishes under its loop_* names (published only while someone subscribes); OpenVINS has no margin
+       cloud. The images are the camera's (BRIEF), also with front_end let. Not required: if it stops, OpenVINS goes on. -->
+  <group if="$(arg loop_on)">
+    <node pkg="jackal_vio" type="vio_start.py" name="loop_fusion" output="screen"
+          args="loop_fusion --behind openvins --camera $(arg camera) --front-end $(arg front_end)
+                --template $(arg loop_settings) --run-dir $(arg run_dir) --bag=$(arg bag) --input-prefix=$(arg prefix)">
+      <remap from="/vins_estimator/odometry" to="/ov_msckf/odomimu" />
+      <remap from="/vins_estimator/keyframe_pose" to="/ov_msckf/loop_pose" />
+      <remap from="/vins_estimator/extrinsic" to="/ov_msckf/loop_extrinsic" />
+      <remap from="/vins_estimator/keyframe_point" to="/ov_msckf/loop_feats" />
+      <remap from="/vins_estimator/margin_cloud" to="/ov_msckf/no_margin_cloud" />
+    </node>
+    <!-- the loop-corrected odometry as TUM, like trajectory.txt (the IMU's pose in OpenVINS's world frame) -->
+    <node pkg="jackal_vio" type="pose_to_tum.py" name="loop_to_tum" output="screen">
+      <param name="topic" value="/loop_fusion/odometry_rect" />
+      <param name="output" value="$(arg run_dir)/trajectory_rect.txt" />
+    </node>
+  </group>
+
+  <!-- the poses for other nodes (config/pose_output.yaml): body_frame (camera_link) from zero in vio_odom, the raw
+       estimate on /jackal_vio/odometry and, with loop:=true, the loop-corrected one on /jackal_vio/odometry_loop -->
+  <node pkg="jackal_vio" type="vio_pose.py" name="vio_pose" output="screen">
+    <param name="config" value="$(arg pose_settings)" />
+    <param name="raw_input" value="/ov_msckf/odomimu" />
+    <param name="loop_input" value="$(eval '/loop_fusion/odometry_rect' if str(loop).lower() in ('true', '1') else 'none')" />
+    <param name="imu_topic" value="/camera/imu" />
+  </node>
+
+  <node if="$(arg rviz)" pkg="rviz" type="rviz" name="rviz_openvins" args="-d $(find jackal_vio)/rviz/openvins.rviz" />
+</launch>

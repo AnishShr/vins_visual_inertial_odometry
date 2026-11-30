@@ -1,0 +1,12 @@
+# Python packages of jackal_vio's scripts (vio_start.py, vio_pose.py, live_plot.py, eval_runs.py, pose_to_tum.py,
+# navsat_to_txt.py) and of setup_workspace.py, for Python 3.8 (Ubuntu 20.04, ROS Noetic):
+#   python3 -m pip install --user -r requirements.txt
+# On Ubuntu 20.04 apt already has them (python3-numpy, python3-yaml, python3-matplotlib), and then this installs nothing.
+#
+# Not from pip:
+#   cv2      apt python3-opencv: the OpenCV that ROS's cv_bridge is built with (pip's opencv-python would shadow it)
+#   rospy, rosbag, rostopic, tf2_ros, catkin   ROS Noetic's own (apt ros-noetic-*; source /opt/ros/noetic/setup.bash)
+#   onnxruntime   LET-NET2 uses ONNX Runtime's C++ library, not the Python package: see docs/installation.md
+numpy>=1.17
+PyYAML>=5.3
+matplotlib>=3.1

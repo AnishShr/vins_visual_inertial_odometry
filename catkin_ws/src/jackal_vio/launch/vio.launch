@@ -1,0 +1,56 @@
+<launch>
+  <!-- LET-VINS or OpenVINS, live on the Jackal's D435i, against the Jackal's roscore (the camera driver runs on the
+       Jackal), on the Jackal laptop with ROS_MASTER_URI set to the Jackal.
+         roslaunch jackal_vio vio.launch vio:=letvins
+         roslaunch jackal_vio vio.launch vio:=openvins loop:=false
+
+       Publishes (vio_pose.py, config/pose_output.yaml): camera_link's pose from zero, in frame vio_odom (z up, x the
+       start heading), as nav_msgs/Odometry + Path:
+         /jackal_vio/odometry, /jackal_vio/path              the estimator's own estimate
+         /jackal_vio/odometry_loop, /jackal_vio/path_loop    with loop closure (loop:=true, the default)
+       No reference or ground truth by default, nothing recorded, no windows. The run folder (data/runs/live,
+       overwritten at each start) holds the estimator's config, trajectory.txt (+ trajectory_rect.txt) and timing.
+       For a run to evaluate later: run:=<name> odom_topic:=/odometry/filtered record:=true.
+
+       The settings come from the config files, read again at each start (edit them; no rebuild):
+         vio:=letvins    config/letvins.yaml
+         vio:=openvins   config/openvins/ (estimator_config.yaml, kalibr_imu_chain.yaml); with front_end let also
+                         config/let_image.yaml
+         loop:=true      config/loop_fusion.yaml
+       The camera calibration (intrinsics, camera-IMU extrinsics) comes from the live camera_info and /tf_static
+       (vio_start.py). The args below only choose what runs. -->
+  <arg name="vio" />                          <!-- letvins | openvins -->
+  <arg name="run" default="live" />           <!-- the run's folder in data/runs (live: overwritten each start) -->
+  <arg name="camera" default="stereo" />      <!-- stereo (infra1/2 + IMU) | infra1 (left infrared + IMU) | color -->
+  <arg name="front_end" default="$(eval 'let' if vio == 'letvins' else 'klt')" />
+                                              <!-- letvins: let (LET-NET2) | klt (plain VINS-Fusion);
+                                                   openvins: klt (stock) | let (on LET-NET2's maps) -->
+  <arg name="transport" default="raw" />      <!-- raw: LAN cable | compressed: Wi-Fi (the Jackal's JPEGs, republished
+                                                   here) -->
+  <arg name="plot" default="false" />         <!-- live view: tracking image + top view (needs a display) -->
+  <arg name="video" default="false" />        <!-- with plot: record it to data/runs/<run>/view.mp4 -->
+  <arg name="record" default="false" />       <!-- rosbag the input, references and estimate to run.bag (replayable) -->
+  <arg name="rviz" default="false" />         <!-- the estimator's rviz view -->
+  <arg name="odom_topic" default="none" />    <!-- a reference -> odom.txt, e.g. /odometry/filtered; none: off -->
+  <arg name="gnss_topic" default="none" />    <!-- outdoors: the simpleRTK3B's NavSatFix topic -> gnss.txt -->
+  <arg name="mocap_server" default="" />      <!-- VRPN server (Motive), e.g. <Motive PC IP>; "": none -->
+  <arg name="mocap_body" default="jackal" />
+  <arg name="loop" default="true" />          <!-- loop closure behind the estimator: /jackal_vio/odometry_loop -->
+  <arg name="check_vio" value="$(eval {'letvins': 1, 'openvins': 1}[vio])" />  <!-- stops on a typo in vio -->
+
+  <include file="$(find jackal_vio)/launch/$(arg vio).launch">
+    <arg name="camera" value="$(arg camera)" />
+    <arg name="run" value="$(arg run)" />
+    <arg name="front_end" value="$(arg front_end)" />
+    <arg name="transport" value="$(arg transport)" />
+    <arg name="plot" value="$(arg plot)" />
+    <arg name="video" value="$(arg video)" />
+    <arg name="record" value="$(arg record)" />
+    <arg name="rviz" value="$(arg rviz)" />
+    <arg name="odom_topic" value="$(arg odom_topic)" />
+    <arg name="gnss_topic" value="$(arg gnss_topic)" />
+    <arg name="loop" value="$(arg loop)" />
+    <arg name="mocap_server" value="$(arg mocap_server)" />
+    <arg name="mocap_body" value="$(arg mocap_body)" />
+  </include>
+</launch>
