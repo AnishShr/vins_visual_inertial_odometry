@@ -8,7 +8,7 @@
        (odom_topic), gnss.txt (gnss_topic), camera_frames.yaml, run.bag (record:=true).
        Topics: /let_vins_estimator/odometry, path, image_track, let_feature (front_end let), point_cloud, ...;
        vio_pose.py: /stereo_vio/odometry, path (+ odometry_loop, path_loop with loop:=true), camera_link's pose from
-       zero, and tf vio_odom -> vio_world (anchor), vio_camera_link; vio_map.py: /stereo_vio/map, map_points (+ map_loop,
+       zero, and tf base_link -> vio_odom, vio_odom -> vio_world (anchor); vio_map.py: /stereo_vio/map, map_points (+ map_loop,
        path_graph with loop:=true), the visual map from the keyframe points (config/pose_output.yaml)
        loop:=true adds loop_fusion (VINS-Fusion's loop closure + 4-DoF pose graph, config/loop_fusion.yaml) behind
        LET-VINS, its native pairing (LET-VINS publishes VINS-Fusion's keyframe_pose, keyframe_point and extrinsic):
@@ -69,7 +69,11 @@
 
   <node pkg="stereo_vio" type="vio_start.py" name="let_vins_estimator" output="screen" required="true"
         args="letvins --camera $(arg camera) --front-end $(arg front_end) --template $(arg settings)
-              --run-dir $(arg run_dir) --save $(arg save_on) --bag=$(arg bag) --input-prefix=$(arg prefix)" />
+              --run-dir $(arg run_dir) --save $(arg save_on) --bag=$(arg bag) --input-prefix=$(arg prefix)">
+    <!-- one tf tree (vio_pose.py's, under the Jackal's): VINS-Fusion's own world -> body -> camera (hard-coded) goes to
+         this topic instead of /tf (vio_start.py passes the remap on to let_vins_node) -->
+    <remap from="/tf" to="/let_vins_estimator/tf" />
+  </node>
 
   <!-- loop:=true: loop_fusion, started by its own vio_start.py (it writes run_dir/loop_fusion.yaml from cam0's
        camera_info and config/loop_fusion.yaml, then becomes loop_fusion_node). It reads LET-VINS's VINS-Fusion topics.

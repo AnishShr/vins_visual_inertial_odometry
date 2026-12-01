@@ -65,7 +65,8 @@ as the recorded bags were made. The driver sets its streams when it starts: for 
 rqt_reconfigure`).
 
 The camera must hang off the robot's TF tree (`rosrun tf tf_echo base_link camera_link` answers), so that
-`camera_link` (and `base_link`, for the published poses) can be looked up. If it doesn't answer, give the measured
+`camera_link` (and `base_link`, for the published poses) can be looked up, and the VIO's `vio_odom` joins the
+Jackal's tree through `base_link`. If it doesn't answer, give the measured
 mount with `mount:=` (the comment at the top of `realsense.launch` has the upright and upside-down cases).
 
 ## 2. Running the VIO live
@@ -129,13 +130,24 @@ Driving forward makes x grow; turning left makes the yaw positive.
 - OpenVINS's track comes at the IMU rate (about 200 Hz), LET-VINS's once per processed camera frame.
 - `body_frame: base_link` in `config/pose_output.yaml` publishes the robot's pose instead (`camera_link` sits about
   0.12 m ahead of it and swings around it in turns on the spot).
-- TF, in a tree of its own, apart from the Jackal's. `camera_link` keeps its one parent there
-  (`odom -> base_link -> ... -> camera_link`):
-  - `vio_odom -> vio_world` on `/tf_static`: the estimator's world frame placed in `vio_odom`, set at the first
-    estimate;
-  - `vio_odom -> vio_camera_link` on `/tf`: the raw estimate of `camera_link`, at most 20 times a second.
+- TF: one tree with the Jackal's. `vio_odom` hangs below the Jackal's frames, which all keep their parents (an `odom`
+  frame, where the Jackal publishes one, stays the root):
 
-  Names and rate are in `config/pose_output.yaml` (`estimator_frame`, `estimate_frame`, `tf_period`).
+  ```
+  [odom ->] base_link -> chassis_link -> ... -> camera_link -> camera_*_frame -> camera_*_optical_frame   (the Jackal's)
+            base_link -> vio_odom -> vio_world                                                           (vio_pose.py)
+  ```
+
+  - `base_link -> vio_odom` on `/tf`, placed so that, seen from `vio_odom`, `camera_link` is on the raw estimate,
+    and with it `base_link` and every frame on the robot. At most 20 times a second, at the estimate's stamps.
+    `rosrun tf tf_echo vio_odom camera_link` gives the same pose as `/stereo_vio/odometry`.
+  - `vio_odom -> vio_world` on `/tf_static`: the estimator's world frame placed in `vio_odom`, set at the first
+    estimate.
+  - The loop-corrected pose is on `/stereo_vio/odometry_loop` only: TF follows the raw estimate, which doesn't jump.
+  - The estimators' own TF is off: OpenVINS's (`global -> imu -> cam0, cam1`) by its parameters, and LET-VINS's
+    (`world -> body -> camera`) goes to `/let_vins_estimator/tf` instead of `/tf`.
+
+  Names and rate are in `config/pose_output.yaml` (`tf_parent`, `estimator_frame`, `tf_period`).
 
 The visual map (`vio_map.py`, the same config file), `sensor_msgs/PointCloud2` in `vio_odom`:
 
@@ -164,7 +176,7 @@ rostopic echo -n 1 /stereo_vio/odometry_loop
 ### The live view (rviz)
 
 `rviz/view.rviz`, opened by the live launch files (`rviz:=true`, the default) and by `compare.launch rviz:=true`.
-Fixed frame `vio_odom`; the view orbits around the estimated camera (`vio_camera_link`) and follows it.
+Fixed frame `vio_odom`; the view orbits around the camera (`camera_link`, where the estimate puts it) and follows it.
 
 | display | what |
 |---|---|
@@ -173,7 +185,7 @@ Fixed frame `vio_odom`; the view orbits around the estimated camera (`vio_camera
 | path (odometry) (white, thick), camera (odometry) (white arrow) | `/stereo_vio/path_reference`, `/stereo_vio/odometry_reference`: the Jackal's `/odometry/filtered` (`odom_topic`; `none` hides it) |
 | path (yellow) | `/stereo_vio/path`, the raw estimate |
 | path (loop closure) (red), path (pose graph) (pink) | `/stereo_vio/path_loop`, `/stereo_vio/path_graph` |
-| camera (axes), camera (loop closure) (red arrow) | `vio_camera_link`, `/stereo_vio/odometry_loop` |
+| camera (axes), camera (loop closure) (red arrow) | `camera_link` (the raw estimate, by TF), `/stereo_vio/odometry_loop` |
 | left camera, right camera (left column) | the images the estimator gets: `/camera/infra1/image_rect_raw`, `/camera/infra2/image_rect_raw` (under `/stereo_vio` with `transport:=compressed`) |
 | tracks (bottom) | the tracking image with the keypoints, left and right side by side |
 
@@ -228,6 +240,10 @@ rosbag record -O ~/vio_test.bag \
 
 Raw stereo at 30 Hz is about 150 Mbit/s: use a cable between the Jackal and the laptop, not the Wi-Fi. Start with
 the robot standing still for a few seconds.
+
+Record with no VIO running (the same goes for `record:=true`'s `run.bag`). Otherwise the bag's `/tf` holds that
+run's `base_link -> vio_odom`, and a replay publishes it next to the new run's. The rviz view then jumps between the
+two; the estimate and its files are not affected.
 
 ## 5. Comparison against the Jackal's odometry (bags)
 

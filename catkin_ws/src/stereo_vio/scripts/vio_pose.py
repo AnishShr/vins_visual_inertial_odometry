@@ -16,10 +16,13 @@ pitch). Both tracks share that anchor, so they start together at zero and part o
 x axis must point forward (camera_link, base_link: yes; an optical frame: no).
 Only the pose is filled in (no twist, zero covariance).
 
-tf, in a tree of its own (body_frame keeps its parent in the Jackal's tree, odom -> base_link -> ... -> camera_link):
-  /tf_static  world_frame -> estimator_frame: the anchor (the estimator's world frame placed in world_frame); it makes
-              world_frame known to rviz, and vio_map.py reads it
-  /tf         world_frame -> estimate_frame: body_frame's raw estimate, at most once per tf_period (rviz follows it)
+tf, one tree with the robot's: world_frame hangs below the robot's frames, which all keep their parents (an odom frame
+stays the root):
+  /tf         tf_parent -> world_frame (tf_parent: base_link, above body_frame in the robot's tree), placed so that
+              body_frame, seen from world_frame, is on its raw estimate. At most once per tf_period, at the estimate's
+              stamp, with tf_parent -> body_frame looked up at that stamp (static for base_link -> camera_link).
+  /tf_static  world_frame -> estimator_frame: the anchor (the estimator's world frame placed in world_frame); vio_map.py
+              reads it
 
 Params (all required): ~config (config/pose_output.yaml), ~raw_input, ~loop_input (none: no loop track),
 ~reference_input (none: no reference track), ~imu_topic.
@@ -40,10 +43,11 @@ from geometry_msgs.msg import PoseStamped, TransformStamped
 from nav_msgs.msg import Odometry, Path
 from sensor_msgs.msg import Imu
 
-KEYS = ("body_frame", "world_frame", "estimator_frame", "estimate_frame", "tf_period", "raw_odometry", "raw_path",
+KEYS = ("body_frame", "world_frame", "tf_parent", "estimator_frame", "tf_period", "raw_odometry", "raw_path",
         "loop_odometry", "loop_path", "reference_odometry", "reference_path", "path_spacing")
 PENDING = 500  # reference messages kept while the estimate hasn't reached their stamps (10 s of a 50 Hz odometry)
 RAW_KEEP = 6000  # raw poses kept until the reference is placed (30 s of OpenVINS's 200 Hz)
+TF_WAIT = 1.0  # [s] of estimates a transform waits for tf_parent -> body_frame at its stamp before a newer one replaces it
 
 
 def quat_to_R(q):
@@ -120,8 +124,8 @@ class VioPose(object):
             raise RuntimeError("%s has no %s" % (path, ", ".join(missing)))
         self.body = cfg["body_frame"]
         self.world = cfg["world_frame"]
+        self.tf_parent = cfg["tf_parent"]
         self.estimator_frame = cfg["estimator_frame"]
-        self.estimate_frame = cfg["estimate_frame"]
         self.tf_period = float(cfg["tf_period"])
         self.spacing = float(cfg["path_spacing"])
         raw_input = rospy.get_param("~raw_input")
@@ -136,14 +140,16 @@ class VioPose(object):
         if found is None:
             return
         imu_frame, self.T_imu_body = found
-        rospy.loginfo("vio_pose: %s's pose (from %s's) in %s, on %s%s%s; tf %s -> %s (anchor) and %s", self.body,
+        rospy.loginfo("vio_pose: %s's pose (from %s's) in %s, on %s%s%s; tf %s -> %s, %s -> %s (anchor)", self.body,
                       imu_frame, self.world, cfg["raw_odometry"],
                       " and " + cfg["loop_odometry"] if loop_input != "none" else "",
                       "; %s's on %s" % (reference_input, cfg["reference_odometry"]) if reference_input != "none" else "",
-                      self.world, self.estimator_frame, self.estimate_frame)
+                      self.tf_parent, self.world, self.world, self.estimator_frame)
         self.static_tf = tf2_ros.StaticTransformBroadcaster()
         self.tf = tf2_ros.TransformBroadcaster()
-        self.last_tf = None  # stamp of the last estimate_frame transform
+        self.last_tf = None  # stamp of the last tf_parent -> world_frame transform
+        self.tf_due = None  # (stamp, body_frame in world_frame): the raw estimate the next transform is made from
+        self.tf_warned = False
 
         self.lock = threading.Lock()
         self.anchor = None  # world_frame <- the estimator's world frame, set by the first raw estimate
@@ -182,9 +188,8 @@ class VioPose(object):
             self.static_tf.sendTransform(transform_msg(self.world, self.estimator_frame, self.anchor,
                                                        msg.header.stamp))
         T = self.anchor.dot(T)
-        if name == "raw" and (self.last_tf is None or (msg.header.stamp - self.last_tf).to_sec() >= self.tf_period):
-            self.last_tf = msg.header.stamp
-            self.tf.sendTransform(transform_msg(self.world, self.estimate_frame, T, msg.header.stamp))
+        if name == "raw":
+            self.send_tf(msg.header.stamp, T)
         self.publish(name, T, msg.header.stamp)
         if name == "raw" and self.ref_pending is not None:
             with self.lock:
@@ -196,6 +201,30 @@ class VioPose(object):
                     if len(self.raw_stamps) > RAW_KEEP:  # not placed for long (clocks apart?): keep the newest
                         del self.raw_stamps[:RAW_KEEP // 2], self.raw_poses[:RAW_KEEP // 2]
                 self.flush_reference()
+
+    def send_tf(self, stamp, T):
+        """tf_parent -> world_frame from the raw estimate T (body_frame in world_frame) at stamp, at most once per
+        tf_period. A transform waits (up to TF_WAIT of later estimates) until tf_parent -> body_frame is known at its
+        stamp, then T_parent_world = T_parent_body * T^-1."""
+        if self.tf_due is None and (self.last_tf is None or (stamp - self.last_tf).to_sec() >= self.tf_period):
+            self.tf_due = (stamp, T)
+        if self.tf_due is None:
+            return
+        due_stamp, due_T = self.tf_due
+        try:
+            tf = self.buf.lookup_transform(self.tf_parent, self.body, due_stamp).transform
+        except (tf2_ros.LookupException, tf2_ros.ConnectivityException, tf2_ros.ExtrapolationException) as e:
+            if (stamp - due_stamp).to_sec() > TF_WAIT:
+                if not self.tf_warned:
+                    rospy.logwarn("vio_pose: no tf %s -> %s at the estimate's stamps (%s): %s is not linked to the "
+                                  "robot's tree yet", self.tf_parent, self.body, str(e).strip(), self.world)
+                    self.tf_warned = True
+                self.tf_due = None  # a newer estimate next
+            return
+        T_parent_body = homogeneous(quat_to_R(tf.rotation), [tf.translation.x, tf.translation.y, tf.translation.z])
+        self.tf.sendTransform(transform_msg(self.tf_parent, self.world, T_parent_body.dot(np.linalg.inv(due_T)),
+                                            due_stamp))
+        self.last_tf, self.tf_due = due_stamp, None
 
     def reference(self, msg):
         with self.lock:

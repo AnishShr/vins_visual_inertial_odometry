@@ -18,10 +18,12 @@ reference_odometry: /stereo_vio/odometry_reference  # with odom_topic (e.g. /odo
 reference_path: /stereo_vio/path_reference          # as body_frame, placed on the raw estimate where it starts
 path_spacing: 0.1              # [m] a path pose every this far; 0: no paths
 
-# tf, in a tree of its own: body_frame keeps its one parent in the Jackal's tree (odom -> base_link -> camera_link)
+# tf, one tree with the robot's: world_frame hangs below it, and the robot's frames keep their parents (an odom frame
+# stays the root). Seen from world_frame, body_frame and every frame on the robot sit where the raw estimate puts them.
+tf_parent: base_link           # /tf tf_parent -> world_frame: a frame above body_frame in the robot's tree. base_link
+                               # (static down to camera_link) works with or without an odom -> base_link tf
 estimator_frame: vio_world     # /tf_static world_frame -> estimator_frame: the estimator's world frame (the anchor)
-estimate_frame: vio_camera_link  # /tf world_frame -> estimate_frame: body_frame's raw estimate (rviz's view follows it)
-tf_period: 0.05                # [s] at most one estimate_frame transform per this
+tf_period: 0.05                # [s] at most one tf_parent -> world_frame transform per this
 
 # The visual map (vio_map.py): the estimator's keyframe points, each feature once at its latest estimate,
 # sensor_msgs/PointCloud2 (x y z)

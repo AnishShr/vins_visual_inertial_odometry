@@ -62,6 +62,10 @@ with that first estimate, and the map appears up to a second after the first key
 - `rostopic hz /stereo_vio/odometry` (the estimate);
 - `rostopic hz /let_vins_estimator/keyframe_point` (LET-VINS) or `/ov_msckf/loop_feats` (OpenVINS): the map's input.
 
+The map shows but the view doesn't follow the camera: `vio_odom` isn't linked to the Jackal's tree, and `vio_pose`
+warns `no tf base_link -> camera_link`. `rosrun tf tf_echo base_link camera_link` must answer (usage.md, section 1:
+`mount:=`); then `rosrun tf tf_echo vio_odom camera_link` gives the estimate.
+
 A camera panel stays black when its topic has no images. With `camera:=infra1` or `color`, the right camera panel
 stays empty.
 

@@ -32,8 +32,10 @@ distributions or machines.
   Camera: `realsense.launch` (realsense2_camera + dynparam projector off), separate, on the machine with the camera
   (the Jackal PC: copied there, it needs only realsense2_camera, dynamic_reconfigure, tf2_ros).
 - Published poses: `camera_link` (`body_frame` in `config/pose_output.yaml`) in `vio_odom`, pinned at camera_link's
-  first pose (x forward, z up). TF in a tree of its own (`vio_odom -> vio_world` static anchor, `vio_odom ->
-  vio_camera_link`), never `camera_link` (it has a parent in the Jackal's tree). `vio_map.py`: the visual map from the
+  first pose (x forward, z up). TF: one tree, the VIO's frames below the Jackal's (`base_link -> vio_odom`, placed so
+  camera_link sits on the raw estimate as seen from vio_odom; `vio_odom -> vio_world` static anchor); never a new
+  parent for a Jackal frame (`odom` stays a root; the Jackal's bags show no odom tf at all, tf_check / vio_test_2).
+  The estimators' own TF is off (OpenVINS params; LET-VINS /tf remapped). `vio_map.py`: the visual map from the
   keyframe points (+ pose-graph-corrected with loop closure). `odom_topic` (default `/odometry/filtered`, live and
   bags) is also published as `/stereo_vio/path_reference` (camera_link; its first message after the VIO's start is put
   on the VIO's pose at that stamp) for rviz. The evaluation compares `base_link` (via `/tf_static`)

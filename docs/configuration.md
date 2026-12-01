@@ -52,7 +52,7 @@ the time per frame of two runs (`letvins_timing.txt`, column `front_end_ms`). At
 | `openvins/kalibr_imu_chain.yaml` | OpenVINS's IMU noise |
 | `let_image.yaml` | LET-NET2's images for OpenVINS (`front_end:=let`): `device`, `threads`, `output` |
 | `loop_fusion.yaml` | loop closure (`*_loop.launch`, `compare.launch loop:=true`): `keyframe_distance`, `save_image` |
-| `pose_output.yaml` | what is published: the poses (`body_frame`: `camera_link` or `base_link`, `world_frame`, topics incl. the odometry reference's, `path_spacing`), the tf frames (`estimator_frame`, `estimate_frame`, `tf_period`) and the map (topics, `map_period`, `map_max_range`, `map_voxel`) |
+| `pose_output.yaml` | what is published: the poses (`body_frame`: `camera_link` or `base_link`, `world_frame`, topics incl. the odometry reference's, `path_spacing`), the tf frames (`tf_parent`: where `vio_odom` joins the Jackal's tree, `estimator_frame`, `tf_period`) and the map (topics, `map_period`, `map_max_range`, `map_voxel`) |
 | `eval.yaml` | `eval_runs.py`: reference, alignment, errors, `save`, figure |
 
 The keys that come from the camera (image topics, sizes, intrinsics, camera-IMU extrinsics) are written by

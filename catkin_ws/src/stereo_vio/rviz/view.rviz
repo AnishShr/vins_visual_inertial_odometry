@@ -4,7 +4,8 @@
 #   path (odometry), white     the robot's odometry (odom_topic), placed on the estimate where it starts
 #   path (yellow)              camera_link's raw estimate; path (loop closure), red: with the latest loop correction;
 #                              path (pose graph), pink: the keyframes after the pose graph (vio_pose.py, vio_map.py)
-#   camera                     axes at vio_camera_link (the raw estimate, on /tf); the view follows it
+#   camera                     axes at camera_link (the raw estimate: vio_odom hangs below the Jackal's tree, on /tf);
+#                              the view follows it
 #   left camera, right camera, tracks   the camera images and the estimator's tracking image with the keypoints:
 #                              /stereo_vio/view/* are remapped by the launch file to the run's topics
 # Ctrl+S in rviz saves changes (layout, colours) back into this file.
@@ -265,7 +266,7 @@ Visualization Manager:
       Length: 0.6
       Name: camera
       Radius: 0.05
-      Reference Frame: vio_camera_link
+      Reference Frame: camera_link
       Show Trail: false
       Value: true
     - Angle Tolerance: 0
@@ -374,7 +375,7 @@ Visualization Manager:
       Name: Current View
       Near Clip Distance: 0.01
       Pitch: 0.8
-      Target Frame: vio_camera_link
+      Target Frame: camera_link
       Yaw: 3.14159
     Saved: ~
 Window Geometry:
