@@ -137,17 +137,19 @@ With LET-NET2 on the GPU, the LET-VINS log shows `LET-NET2 model ... on cuda` an
 | `letvins.launch` | LET-VINS (LET-NET2 on the GPU) | no |
 | `letvins_loop.launch` | LET-VINS (LET-NET2 on the GPU) | yes |
 
-First the camera, on the machine it is plugged into (the Jackal PC): `realsense.launch` starts the RealSense driver
-(infra1/2 640x480 at 30 Hz, IMU) and switches the IR projector off through dynamic reconfigure. It is a launch file of
-its own; copied to the Jackal PC it needs only `realsense2_camera`, `dynamic_reconfigure` and `tf2_ros`
-([docs/usage.md](docs/usage.md#1-the-camera-on-the-jackal): arguments, the camera's mount).
+**1. The camera: run `catkin_ws/src/stereo_vio/launch/realsense.launch` inside the Jackal** (on the Jackal PC, which
+the camera is plugged into, not on the laptop). It starts the RealSense driver (infra1/2 640x480 at 30 Hz, IMU) and
+switches the IR projector off through dynamic reconfigure. The Jackal PC doesn't build this repository: copy the file
+there once (again after it changes). It needs only `realsense2_camera`, `dynamic_reconfigure` and `tf2_ros` on the
+Jackal ([docs/usage.md](docs/usage.md#1-the-camera-on-the-jackal): arguments, the camera's mount).
 
 ```bash
-scp catkin_ws/src/stereo_vio/launch/realsense.launch <user>@<Jackal IP>:~/
-ssh <user>@<Jackal IP> 'roslaunch ~/realsense.launch'      # leave it running
+scp catkin_ws/src/stereo_vio/launch/realsense.launch <user>@<Jackal IP>:~/     # from the laptop, once
+ssh <user>@<Jackal IP>                                                         # then, inside the Jackal:
+roslaunch ~/realsense.launch                                                    # leave it running
 ```
 
-Then the VIO, on the Jackal laptop:
+**2. The VIO, on the Jackal laptop:**
 
 ```bash
 export ROS_MASTER_URI=http://<Jackal IP>:11311 ROS_IP=<Jackal laptop IP>
