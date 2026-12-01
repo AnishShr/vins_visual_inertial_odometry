@@ -84,6 +84,12 @@ The estimator and loop closure are fixed by the file; the rest can be changed:
 | `record` | `false` | rosbag the input and the estimate to `run.bag` (saves the run) |
 | `odom_topic` | `/odometry/filtered` | the robot's odometry: drawn in rviz next to the VIO (`/stereo_vio/path_reference`); with `save`, also written to `odom.txt`; `none`: off |
 
+### The camera: `realsense.launch`
+
+`color` (default `false`), `infra`, `fps`, `emitter` (the IR projector, by dynamic reconfigure), `jpeg_quality`,
+`mount`: the table in
+[usage.md](usage.md#1-the-camera-on-the-jackal).
+
 ### Comparison on a bag: `compare.launch`
 
 | arg | default | |

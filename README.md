@@ -137,6 +137,18 @@ With LET-NET2 on the GPU, the LET-VINS log shows `LET-NET2 model ... on cuda` an
 | `letvins.launch` | LET-VINS (LET-NET2 on the GPU) | no |
 | `letvins_loop.launch` | LET-VINS (LET-NET2 on the GPU) | yes |
 
+First the camera, on the machine it is plugged into (the Jackal PC): `realsense.launch` starts the RealSense driver
+(infra1/2 640x480 at 30 Hz, IMU) and switches the IR projector off through dynamic reconfigure. It is a launch file of
+its own; copied to the Jackal PC it needs only `realsense2_camera`, `dynamic_reconfigure` and `tf2_ros`
+([docs/usage.md](docs/usage.md#1-the-camera-on-the-jackal): arguments, the camera's mount).
+
+```bash
+scp catkin_ws/src/stereo_vio/launch/realsense.launch <user>@<Jackal IP>:~/
+ssh <user>@<Jackal IP> 'roslaunch ~/realsense.launch'      # leave it running
+```
+
+Then the VIO, on the Jackal laptop:
+
 ```bash
 export ROS_MASTER_URI=http://<Jackal IP>:11311 ROS_IP=<Jackal laptop IP>
 roslaunch stereo_vio letvins_loop.launch     # or openvins.launch, openvins_loop.launch, letvins.launch
@@ -218,7 +230,8 @@ setup.yaml, setup_workspace.py      one-step setup: check | sources | onnxruntim
 requirements.txt                    Python packages (pip)
 catkin_ws/src/stereo_vio/           this project's ROS package
   launch/                           openvins.launch, openvins_loop.launch, letvins.launch, letvins_loop.launch (live),
-                                    compare.launch (bags vs the odometry), include/ (the parts they share)
+                                    compare.launch (bags vs the odometry), realsense.launch (the camera: driver +
+                                    dynamic reconfigure), include/ (the parts they share)
   config/                           letvins.yaml, openvins/, let_image.yaml, loop_fusion.yaml, pose_output.yaml, eval.yaml
   scripts/                          vio_start.py (config from the camera, then the estimator), vio_pose.py (published
                                     poses, tf), vio_map.py (the visual map), live_plot.py (compare.launch's window),
@@ -226,7 +239,6 @@ catkin_ws/src/stereo_vio/           this project's ROS package
   rviz/view.rviz                    the view: map, poses, camera images, tracking image
   patches/                          changes to LET-NET2 (applied by setup_workspace.py sources)
   models/letnet2_desc.onnx          LET-NET2 as ONNX
-  jackal/rs_vio.launch              the camera launch for the Jackal
 catkin_ws/src/open_vins/            submodule: rpng/open_vins v2.7
 catkin_ws/src/LET-NET2/             submodule: linyicheng1/LET-NET2 4713802
 onnxruntime-linux-x64-gpu-1.22.0/   ONNX Runtime (downloaded by setup; not in git)

@@ -173,7 +173,7 @@ def read_live(info_topics, image_topics, ros_argv):
             time.sleep(0.1)
             if time.time() - t_log >= 5.0:
                 t_log = time.time()
-                log("live: %.0f s, still waiting for %s. Is the camera running on the Jackal (jackal/rs_vio.launch)?",
+                log("live: %.0f s, still waiting for %s. Is the camera running on the Jackal (launch/realsense.launch)?",
                     t_log - t0, ", ".join(missing()))
     except KeyboardInterrupt:
         fail("stopped while waiting for %s", ", ".join(missing()))

@@ -12,7 +12,7 @@ distributions or machines.
 
 ## Layout
 
-- `catkin_ws/src/stereo_vio/`: this project's ROS package (launch/, config/, scripts/, patches/, models/, jackal/).
+- `catkin_ws/src/stereo_vio/`: this project's ROS package (launch/, config/, scripts/, patches/, models/, rviz/).
 - `catkin_ws/src/open_vins`, `catkin_ws/src/LET-NET2`: **git submodules**, pinned at tested commits (v2.7, 4713802).
 - `setup.yaml` + `setup_workspace.py`: `check | sources | onnxruntime | build`, `--dry-run`.
 - `data/` (runs, evaluations, bags) and `onnxruntime-linux-x64-gpu-1.22.0/` are not in git.
@@ -29,6 +29,8 @@ distributions or machines.
 - Python 3 (Noetic); scripts start with `#!/usr/bin/env python` (needs `python-is-python3`).
 - Live: `openvins.launch`, `openvins_loop.launch`, `letvins.launch`, `letvins_loop.launch` (Jackal's roscore). Comparison on
   bags: `compare.launch vio:= loop:=` (own roscore; it refuses otherwise) + `eval_runs.py`. Shared parts: `launch/include/`.
+  Camera: `realsense.launch` (realsense2_camera + dynparam projector off), separate, on the machine with the camera
+  (the Jackal PC: copied there, it needs only realsense2_camera, dynamic_reconfigure, tf2_ros).
 - Published poses: `camera_link` (`body_frame` in `config/pose_output.yaml`) in `vio_odom`, pinned at camera_link's
   first pose (x forward, z up). TF in a tree of its own (`vio_odom -> vio_world` static anchor, `vio_odom ->
   vio_camera_link`), never `camera_link` (it has a parent in the Jackal's tree). `vio_map.py`: the visual map from the

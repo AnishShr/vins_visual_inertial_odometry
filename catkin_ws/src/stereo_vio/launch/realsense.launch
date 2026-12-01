@@ -1,38 +1,44 @@
 <launch>
-  <!-- On the Jackal (realsense2_camera): the D435i streams that stereo_vio's estimators use, all at once:
-         colour 640x480 @ 30           /camera/color/image_raw          (mono + IMU)
-         infra1/infra2 640x480 @ 30    /camera/infra{1,2}/image_rect_raw (stereo + IMU), IR projector off
+  <!-- stereo_vio: the RealSense D435i for the estimators, on its own: the driver (realsense2_camera) and its dynamic
+       reconfigure. Run it on the machine the camera is plugged into, before the VIO launch and separately from it:
+         roslaunch stereo_vio realsense.launch                  (where this package is built)
+         roslaunch ~/realsense.launch                           (a copy: it needs only realsense2_camera,
+                                                                 dynamic_reconfigure and tf2_ros)
+       The streams (depth off); by default as the recorded bags were made, the infrared images and the IMU:
+         infra1/infra2 640x480 @ fps   /camera/infra{1,2}/image_rect_raw (infra:=true, the default)
+         colour 640x480 @ fps          /camera/color/image_raw           (color:=true; off by default)
          IMU (gyro 200, accel 250)     /camera/imu, united (linear_interpolation)
-       plus their camera_info and the camera's /tf_static. Depth is off. image_transport also publishes .../compressed
-       (JPEG) for each image when compressed-image-transport is installed on the Jackal; the Jackal laptop takes those
-       with the launch arg transport:=compressed.
-       Copy it to the Jackal and run it there instead of the stock rs_camera.launch:
-         scp rs_vio.launch <user>@<Jackal IP>:~/
-         ssh <user>@<Jackal IP> 'roslaunch ~/rs_vio.launch'
-       Fewer streams (less USB and Wi-Fi load): enable_color:=false (stereo only) or enable_infra:=false (colour only).
+       plus their camera_info and the camera's /tf_static. The driver sets its streams when it starts: to add colour,
+       start it again with color:=true. image_transport also publishes .../compressed (JPEG) for each image when
+       compressed-image-transport is installed; the VIO launches take those with transport:=compressed.
+
+       Dynamic reconfigure, once the driver is up: the IR projector (/camera/stereo_module emitter_enabled), off by
+       default: its dot pattern moves with the camera and is tracked as features in the infrared images.
+
        The camera on the robot: the Jackal URDF has no RealSense, so camera_link (the driver's root frame) isn't connected
        to base_link unless JACKAL_URDF_EXTRAS adds it. Check: rosrun tf tf_echo base_link camera_link. If that fails,
        give the measured mount (base_link -> camera_link; camera_link is the left infrared lens, x forward, z up):
-         roslaunch ~/rs_vio.launch mount:="0.20 0 0.25 0 0 0"        (x y z [m] yaw pitch roll [rad])
+         roslaunch stereo_vio realsense.launch mount:="0.20 0 0.25 0 0 0"     (x y z [m] yaw pitch roll [rad])
        Mounted upside down (still looking forward, turned 180 deg about x): roll = 3.14159, and camera_link (the infrared
        lens next to the RGB lens) sits on the robot's right, so its y is negative, e.g. mount:="0.20 -0.02 0.25 0 0 3.14159".
        Check: tf_echo base_link camera_link shows RPY [3.142, 0, 0] (or -3.142), and /camera/imu at rest reads about
        (0, +9.8, 0) (camera_imu_optical_frame, y = the camera's down); upright it would be (0, -9.8, 0).
        Only this one transform: the driver publishes camera_link -> its optical frames (factory calibration), so
        don't add realsense2_description's sensor_d435 to the URDF (it would publish those frames a second time). -->
-  <arg name="enable_color" default="true" />
-  <arg name="enable_infra" default="true" />
-  <arg name="fps" default="30" />
+  <arg name="color" default="false" />      <!-- true: the colour image too (the VIO's camera:=color) -->
+  <arg name="infra" default="true" />       <!-- true: both infrared images (camera:=stereo or infra1) -->
+  <arg name="fps" default="30" />           <!-- the images' frame rate -->
+  <arg name="emitter" default="0" />        <!-- the IR projector: 0 off | 1 on (dynamic reconfigure) -->
   <arg name="jpeg_quality" default="80" />  <!-- the compressed topics' JPEG quality (image_transport's default is 80) -->
   <arg name="mount" default="" />           <!-- "x y z yaw pitch roll" of camera_link in base_link; "": not published -->
 
   <include file="$(find realsense2_camera)/launch/rs_camera.launch">
-    <arg name="enable_color"     value="$(arg enable_color)" />
+    <arg name="enable_color"     value="$(arg color)" />
     <arg name="color_width"      value="640" />
     <arg name="color_height"     value="480" />
     <arg name="color_fps"        value="$(arg fps)" />
-    <arg name="enable_infra1"    value="$(arg enable_infra)" />
-    <arg name="enable_infra2"    value="$(arg enable_infra)" />
+    <arg name="enable_infra1"    value="$(arg infra)" />
+    <arg name="enable_infra2"    value="$(arg infra)" />
     <arg name="infra_width"      value="640" />
     <arg name="infra_height"     value="480" />
     <arg name="infra_fps"        value="$(arg fps)" />
@@ -45,10 +51,10 @@
     <arg name="unite_imu_method" value="linear_interpolation" />
   </include>
 
-  <!-- Waits for the driver, then switches the IR projector off: its dot pattern moves with the camera and disturbs the
-       infrared features -->
-  <node pkg="dynamic_reconfigure" type="dynparam" name="realsense_emitter_off"
-        args="set /camera/stereo_module emitter_enabled 0" />
+  <!-- Dynamic reconfigure: dynparam waits for the driver's stereo_module, sets the projector and exits -->
+  <node pkg="dynamic_reconfigure" type="dynparam" name="realsense_emitter" output="screen"
+        args="set /camera/stereo_module emitter_enabled $(arg emitter)" />
+
   <node if="$(eval mount != '')" pkg="tf2_ros" type="static_transform_publisher" name="realsense_mount_tf"
         args="$(arg mount) base_link camera_link" />
 

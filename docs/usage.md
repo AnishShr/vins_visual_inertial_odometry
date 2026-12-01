@@ -23,6 +23,7 @@ The launch files:
 | `letvins.launch` | LET-VINS, live (LET-NET2 on the GPU) |
 | `letvins_loop.launch` | LET-VINS + loop closure, live (LET-NET2 on the GPU) |
 | `compare.launch` | either estimator, with or without loop closure, on a recorded bag, next to the Jackal's odometry (section 5) |
+| `realsense.launch` | the camera: the RealSense driver and its dynamic reconfigure (IR projector off), on the machine the camera is plugged into (section 1) |
 
 `launch/include/` holds the parts they share; those aren't started directly.
 
@@ -32,29 +33,44 @@ The estimators need both infrared images at 640x480 and 30 Hz, the IMU at 200 Hz
 `/camera/imu`), their `camera_info` and the camera's `/tf_static`. The IR projector must be off, or its dot pattern is
 tracked as features.
 
-With this repository's camera launch (`catkin_ws/src/stereo_vio/jackal/rs_vio.launch`, copied to the Jackal):
+`realsense.launch` starts the driver (realsense2_camera) with these streams and then sets the projector off through
+dynamic reconfigure. It is separate from the VIO launches: run it on the machine the camera is plugged into (the
+Jackal PC), before the VIO, and leave it running across VIO runs.
 
 ```bash
-roslaunch ~/rs_vio.launch enable_color:=false     # on the Jackal: infra1/2 + IMU, projector off
+roslaunch stereo_vio realsense.launch           # infra1/2 + IMU, projector off (where this package is built)
 ```
 
-Or with realsense2_camera's own launch, as the recorded bags were made:
+The Jackal PC doesn't build this repository. Copy the file there; it needs only `realsense2_camera`,
+`dynamic_reconfigure` and `tf2_ros`:
 
 ```bash
-roslaunch realsense2_camera rs_camera.launch \
-  enable_color:=false enable_depth:=false \
-  enable_infra1:=true enable_infra2:=true infra_width:=640 infra_height:=480 infra_fps:=30 \
-  enable_gyro:=true enable_accel:=true gyro_fps:=200 accel_fps:=250 \
-  unite_imu_method:=linear_interpolation enable_sync:=true
-rosrun dynamic_reconfigure dynparam set /camera/stereo_module emitter_enabled 0      # projector off
+scp catkin_ws/src/stereo_vio/launch/realsense.launch <user>@<Jackal IP>:~/
+ssh <user>@<Jackal IP> 'roslaunch ~/realsense.launch'
 ```
+
+| arg | default | |
+|---|---|---|
+| `color` | `false` | `true`: the colour image too (for the VIO's `camera:=color`) |
+| `infra` | `true` | both infrared images (for `camera:=stereo` or `infra1`) |
+| `fps` | `30` | the images' frame rate |
+| `emitter` | `0` | the IR projector, set by dynamic reconfigure (`/camera/stereo_module emitter_enabled`): `0` off, `1` on |
+| `jpeg_quality` | `80` | JPEG quality of the `.../compressed` topics (`transport:=compressed`) |
+| `mount` | `""` | `"x y z yaw pitch roll"` of `camera_link` in `base_link`, published if given (see below) |
+
+Images 640x480, IMU united into `/camera/imu` (gyro 200 Hz, accelerometer 250 Hz, `linear_interpolation`), depth off,
+as the recorded bags were made. The driver sets its streams when it starts: for colour, start it again with
+`color:=true`. The projector can be switched while the driver runs:
+`rosrun dynamic_reconfigure dynparam set /camera/stereo_module emitter_enabled 0` (or `rosrun rqt_reconfigure
+rqt_reconfigure`).
 
 The camera must hang off the robot's TF tree (`rosrun tf tf_echo base_link camera_link` answers), so that
-`camera_link` (and `base_link`, for the published poses) can be looked up.
+`camera_link` (and `base_link`, for the published poses) can be looked up. If it doesn't answer, give the measured
+mount with `mount:=` (the comment at the top of `realsense.launch` has the upright and upside-down cases).
 
 ## 2. Running the VIO live
 
-The Jackal laptop joins the Jackal's roscore. Before the first run, sync the laptop's clock to the Jackal's with
+With the camera running (section 1), the Jackal laptop joins the Jackal's roscore. Before the first run, sync the laptop's clock to the Jackal's with
 chrony: the poses carry the Jackal's camera time stamps (the laptop's clock was 6.2 s off once). Start with the robot
 standing still.
 
