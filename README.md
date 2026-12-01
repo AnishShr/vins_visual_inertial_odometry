@@ -115,8 +115,8 @@ In a new terminal, on a roscore of its own:
 ```bash
 export ROS_MASTER_URI=http://localhost:11311 ROS_IP=127.0.0.1
 rospack find stereo_vio
-roslaunch stereo_vio compare.launch vio:=openvins run:=ov_1 bag:=/path/to/bag.bag
-roslaunch stereo_vio compare.launch vio:=letvins  run:=lv_1 bag:=/path/to/bag.bag
+roslaunch stereo_vio compare.launch vio:=<vio_method:openvins/letvins> run:=<your_run_name> bag:=/path/to/bag.bag loop:=<true/false>
+roslaunch stereo_vio compare.launch vio:=openvins run:=ov_1 bag:=/path/to/bag.bag loop:=true # For enabling loop closure with openVins (any vio can be used)
 rosrun stereo_vio eval_runs.py --config $(rospack find stereo_vio)/config/eval.yaml ov_1 lv_1
 ```
 
@@ -139,6 +139,15 @@ roslaunch stereo_vio letvins_loop.launch     # or openvins.launch, openvins_loop
 
 They publish `camera_link`'s pose in `vio_odom` (pinned where `camera_link` started: x forward, z up):
 `/stereo_vio/odometry` (raw VIO) and, with loop closure, `/stereo_vio/odometry_loop`, each with a `nav_msgs/Path`.
+They also publish the visual map, `/stereo_vio/map` (and `/stereo_vio/map_loop`, corrected by the pose graph).
+
+rviz opens with them (`rviz:=false` for none):
+- the map and the camera's poses in `vio_odom`, following the camera;
+- the left and right camera images;
+- the tracking image with the keypoints. LET-VINS draws them on LET-NET2's feature maps, OpenVINS on the camera
+  images.
+
+See [docs/usage.md](docs/usage.md#the-live-view-rviz).
 
 ## Comparison against the Jackal's odometry (bags)
 
@@ -171,7 +180,9 @@ catkin_ws/src/stereo_vio/           this project's ROS package
                                     compare.launch (bags vs the odometry), include/ (the parts they share)
   config/                           letvins.yaml, openvins/, let_image.yaml, loop_fusion.yaml, pose_output.yaml, eval.yaml
   scripts/                          vio_start.py (config from the camera, then the estimator), vio_pose.py (published
-                                    poses), live_plot.py, eval_runs.py, pose_to_tum.py, navsat_to_txt.py
+                                    poses, tf), vio_map.py (the visual map), live_plot.py (compare.launch's window),
+                                    eval_runs.py, pose_to_tum.py, navsat_to_txt.py
+  rviz/view.rviz                    the view: map, poses, camera images, tracking image
   patches/                          changes to LET-NET2 (applied by setup_workspace.py sources)
   models/letnet2_desc.onnx          LET-NET2 as ONNX
   jackal/rs_vio.launch              the camera launch for the Jackal
