@@ -30,8 +30,12 @@ distributions or machines.
 - Live: `openvins.launch`, `openvins_loop.launch`, `letvins.launch`, `letvins_loop.launch` (Jackal's roscore). Comparison on
   bags: `compare.launch vio:= loop:=` (own roscore; it refuses otherwise) + `eval_runs.py`. Shared parts: `launch/include/`.
 - Published poses: `camera_link` (`body_frame` in `config/pose_output.yaml`) in `vio_odom`, pinned at camera_link's
-  first pose (x forward, z up). The evaluation compares `base_link` (via `/tf_static`) with the odometry, start-aligned,
-  horizontal errors.
+  first pose (x forward, z up). TF in a tree of its own (`vio_odom -> vio_world` static anchor, `vio_odom ->
+  vio_camera_link`), never `camera_link` (it has a parent in the Jackal's tree). `vio_map.py`: the visual map from the
+  keyframe points (+ pose-graph-corrected with loop closure). The evaluation compares `base_link` (via `/tf_static`)
+  with the odometry, start-aligned, horizontal errors.
+- Views: live = rviz (`rviz/view.rviz`, image topics `/stereo_vio/view/*` remapped in `launch/include/input.launch`);
+  `compare.launch` = `live_plot.py` (matplotlib, vs the odometry, `view.mp4`).
 - Plots: reference thick solid black; estimators thin, in yellow, blue, red, pink, brown (`eval.yaml` `colors`).
 - Changing behaviour means updating `README.md` / `docs/` in the same change.
 

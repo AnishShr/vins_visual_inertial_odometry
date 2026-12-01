@@ -1,5 +1,6 @@
-# vio_pose.py: the estimator's poses for other nodes (live and on bags), started by launch/include/openvins.launch and letvins.launch.
-# Every key is required. Read at each start (no rebuild).
+# What stereo_vio publishes for other nodes and rviz, live and on bags: vio_pose.py (poses, tf) and vio_map.py (the
+# visual map), started by launch/include/openvins.launch and letvins.launch. Every key is required. Read at each start
+# (no rebuild). rviz/view.rviz shows the topics below under these names.
 #
 # The estimators publish the IMU's pose in a world frame of their own. vio_pose.py republishes it as body_frame's pose
 # in world_frame: z up along gravity, the origin at body_frame's first estimated pose, x along its heading then. The
@@ -7,10 +8,26 @@
 
 body_frame: camera_link        # the frame whose pose is published (child_frame_id); from /tf_static, its x axis
                                # forward: camera_link (the RealSense, at the left infrared lens) or base_link (the robot)
-world_frame: vio_odom          # header.frame_id of everything below (no TF is broadcast for it)
+world_frame: vio_odom          # header.frame_id of everything below
 
 raw_odometry: /stereo_vio/odometry          # nav_msgs/Odometry, the estimator's own estimate
 raw_path: /stereo_vio/path                  # nav_msgs/Path of it (latched)
-loop_odometry: /stereo_vio/odometry_loop    # with loop:=true: the estimate with loop_fusion's loop corrections
-loop_path: /stereo_vio/path_loop
+loop_odometry: /stereo_vio/odometry_loop    # with loop closure: the estimate with loop_fusion's latest loop correction
+loop_path: /stereo_vio/path_loop            # (grows; past poses are not redrawn when a loop closes)
 path_spacing: 0.1              # [m] a path pose every this far; 0: no paths
+
+# tf, in a tree of its own: body_frame keeps its one parent in the Jackal's tree (odom -> base_link -> camera_link)
+estimator_frame: vio_world     # /tf_static world_frame -> estimator_frame: the estimator's world frame (the anchor)
+estimate_frame: vio_camera_link  # /tf world_frame -> estimate_frame: body_frame's raw estimate (rviz's view follows it)
+tf_period: 0.05                # [s] at most one estimate_frame transform per this
+
+# The visual map (vio_map.py): the estimator's keyframe points, each feature once at its latest estimate,
+# sensor_msgs/PointCloud2 (x y z)
+map: /stereo_vio/map                  # the whole map (latched, every map_period)
+map_points: /stereo_vio/map_points    # the latest keyframe's points: what the estimator tracks now
+map_loop: /stereo_vio/map_loop        # with loop closure: the map moved with the pose graph (closes where loops close)
+graph_path: /stereo_vio/path_graph    # with loop closure: nav_msgs/Path of body_frame at the keyframes after the pose
+                                      # graph, redrawn at each optimisation
+map_period: 1.0                # [s] between two map publications
+map_max_range: 20.0            # [m] points farther than this from their keyframe's IMU are left out; 0: none
+map_voxel: 0.05                # [m] one point per cube of this size in the published maps; 0: every point

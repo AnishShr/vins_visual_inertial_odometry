@@ -47,12 +47,12 @@ the time per frame of two runs (`letvins_timing.txt`, column `front_end_ms`). At
 
 | file | what |
 |---|---|
-| `letvins.yaml` | LET-VINS: features (`max_cnt`, `min_dist`, `detector`), LET-NET2 (`let_device`: `cuda` / `cpu`, `let_threads`), solver, IMU noise, `td` |
+| `letvins.yaml` | LET-VINS: features (`max_cnt`, `min_dist`, `detector`), LET-NET2 (`let_device`: `cuda` / `cpu`, `let_threads`), the tracking image (`draw_on`: `let`, on LET-NET2's maps / `image`), solver, IMU noise, `td` |
 | `openvins/estimator_config.yaml` | OpenVINS: features (`num_pts`, `fast_threshold`), zero-velocity updates, initialisation, `timeshift_cam_imu`; the `stereo_vio` lines differ from OpenVINS's D455 config |
 | `openvins/kalibr_imu_chain.yaml` | OpenVINS's IMU noise |
 | `let_image.yaml` | LET-NET2's images for OpenVINS (`front_end:=let`): `device`, `threads`, `output` |
 | `loop_fusion.yaml` | loop closure (`*_loop.launch`, `compare.launch loop:=true`): `keyframe_distance`, `save_image` |
-| `pose_output.yaml` | the published poses: `body_frame` (`camera_link` or `base_link`), `world_frame`, topics, `path_spacing` |
+| `pose_output.yaml` | what is published: the poses (`body_frame`: `camera_link` or `base_link`, `world_frame`, topics, `path_spacing`), the tf frames (`estimator_frame`, `estimate_frame`, `tf_period`) and the map (topics, `map_period`, `map_max_range`, `map_voxel`) |
 | `eval.yaml` | `eval_runs.py`: reference, alignment, errors, `save`, figure |
 
 The keys that come from the camera (image topics, sizes, intrinsics, camera-IMU extrinsics) are written by
@@ -79,8 +79,7 @@ The estimator and loop closure are fixed by the file; the rest can be changed:
 | `camera` | `stereo` | `stereo` (infra1/2 + IMU), `infra1` (left infrared + IMU), `color` (colour + IMU) |
 | `front_end` | `klt` (OpenVINS), `let` (LET-VINS) | see the README |
 | `transport` | `raw` | `raw`: a cable to the Jackal; `compressed`: the Jackal's JPEG topics over Wi-Fi |
-| `rviz` | `false` | the estimator's rviz view |
-| `plot` | `false` | the live window (tracking image + top view; needs a display) |
+| `rviz` | `true` | rviz: map, poses, camera and tracking images ([usage.md](usage.md#the-live-view-rviz)); `false` without a display |
 | `record` | `false` | rosbag the input and the estimate to `run.bag` |
 | `odom_topic` | `none` | e.g. `/odometry/filtered`: also record it (`odom.txt`), to compare the run later |
 
@@ -97,7 +96,7 @@ The estimator and loop closure are fixed by the file; the rest can be changed:
 | `rate` | `1.0` | playback rate (`0.5` if the estimator falls behind) |
 | `plot` / `video` | `true` / `false` | live window / record it to `view.mp4` |
 | `record` | `false` | rosbag the input and the estimate to `run.bag` |
-| `rviz` | `false` | the estimator's rviz view |
+| `rviz` | `false` | the rviz view, as live |
 | `odom_topic` | `/odometry/filtered` | the reference, `odom.txt` (`none`: off) |
 | `gnss_topic` | `none` | a `sensor_msgs/NavSatFix` topic for `gnss.txt` |
 | `transport` | `raw` | `compressed` for a bag of the Jackal's JPEG topics |

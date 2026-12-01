@@ -8,7 +8,8 @@
        (odom_topic), gnss.txt (gnss_topic), camera_frames.yaml, run.bag (record:=true).
        Topics: /let_vins_estimator/odometry, path, image_track, let_feature (front_end let), point_cloud, ...;
        vio_pose.py: /stereo_vio/odometry, path (+ odometry_loop, path_loop with loop:=true), camera_link's pose from
-       zero (config/pose_output.yaml)
+       zero, and tf vio_odom -> vio_world (anchor), vio_camera_link; vio_map.py: /stereo_vio/map, map_points (+ map_loop,
+       path_graph with loop:=true), the visual map from the keyframe points (config/pose_output.yaml)
        loop:=true adds loop_fusion (VINS-Fusion's loop closure + 4-DoF pose graph, config/loop_fusion.yaml) behind
        LET-VINS, its native pairing (LET-VINS publishes VINS-Fusion's keyframe_pose, keyframe_point and extrinsic):
        /loop_fusion/odometry_rect is LET-VINS's odometry with the latest loop correction applied -> trajectory_rect.txt;
@@ -19,10 +20,10 @@
   <arg name="run" />                     <!-- the run's folder name in data/runs -->
   <arg name="front_end" default="let" /> <!-- let: LK on LET-NET2's maps (flow_type 2) | klt: on the images (flow_type 0) -->
   <arg name="transport" default="compressed" /> <!-- compressed: the Jackal's JPEGs over the Wi-Fi | raw -->
-  <arg name="bag" default="" />          <!-- a ROS 1 bag instead of the Jackal (on a roscore of its own: replay.launch) -->
+  <arg name="bag" default="" />          <!-- a ROS 1 bag instead of the Jackal (on a roscore of its own: compare.launch) -->
   <arg name="rate" default="1.0" />      <!-- bag playback rate -->
   <arg name="record" default="false" />  <!-- record the input and the estimate into data/runs/<run>/run.bag -->
-  <arg name="rviz" default="true" />
+  <arg name="rviz" default="true" />   <!-- rviz/view.rviz: map, poses, images -->
   <arg name="plot" default="false" />    <!-- live_plot.py: tracking image + top view against odom_topic -->
   <arg name="video" default="true" />    <!-- with plot: record that window to data/runs/<run>/view.mp4 -->
   <arg name="mocap_server" default="" /> <!-- VRPN server (Motive) for the ground truth, e.g. <Motive PC IP> -->
@@ -58,6 +59,7 @@
     <arg name="gnss_topic" value="$(arg gnss_topic)" />
     <arg name="plot" value="$(arg plot)" />
     <arg name="video" value="$(arg video)" />
+    <arg name="rviz" value="$(arg rviz)" />
     <arg name="tracking_image" value="/let_vins_estimator/image_track" />
     <arg name="loop_topic" value="$(eval '/loop_fusion/odometry_rect' if str(loop).lower() in ('true', '1') else 'none')" />
   </include>
@@ -95,5 +97,13 @@
     <param name="imu_topic" value="/camera/imu" />
   </node>
 
-  <node if="$(arg rviz)" pkg="rviz" type="rviz" name="rviz_letvins" args="-d $(find stereo_vio)/rviz/letvins.rviz" />
+  <!-- the visual map for rviz and other nodes (config/pose_output.yaml): the estimator's keyframe points in vio_odom,
+       and with loop:=true the same moved with loop_fusion's pose graph, and the pose graph's keyframe path -->
+  <node pkg="stereo_vio" type="vio_map.py" name="vio_map" output="screen">
+    <param name="config" value="$(arg pose_settings)" />
+    <param name="keyframe_pose" value="/let_vins_estimator/keyframe_pose" />
+    <param name="keyframe_points" value="/let_vins_estimator/keyframe_point" />
+    <param name="loop_input" value="$(eval '/loop_fusion/pose_graph_path' if str(loop).lower() in ('true', '1') else 'none')" />
+    <param name="imu_topic" value="/camera/imu" />
+  </node>
 </launch>

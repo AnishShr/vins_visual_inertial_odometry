@@ -1,12 +1,14 @@
 <launch>
   <!-- The live settings shared by launch/openvins.launch, openvins_loop.launch, letvins.launch and letvins_loop.launch
        (not started directly): the estimator on the Jackal's D435i, against the Jackal's roscore (ROS_MASTER_URI set to
-       the Jackal; the camera driver runs there). No reference or ground truth by default, nothing recorded, no windows.
+       the Jackal; the camera driver runs there). No reference or ground truth by default, nothing recorded; the view is
+       rviz (rviz/view.rviz: the visual map, the camera's poses, the camera images and the tracking image).
 
        Publishes (vio_pose.py, config/pose_output.yaml): camera_link's pose in vio_odom (pinned at camera_link's start
        pose: x forward, z up), as nav_msgs/Odometry + Path:
          /stereo_vio/odometry, /stereo_vio/path              the estimator's own estimate
          /stereo_vio/odometry_loop, /stereo_vio/path_loop    with loop closure (loop:=true)
+       and the visual map (vio_map.py): /stereo_vio/map, map_points (+ map_loop, path_graph with loop:=true).
        The run folder (data/runs/<run>, overwritten at each start) holds the estimator's config, trajectory.txt
        (+ trajectory_rect.txt) and timing.
 
@@ -24,10 +26,8 @@
                                                    openvins: klt (stock) | let (on LET-NET2's maps) -->
   <arg name="transport" default="raw" />      <!-- raw: LAN cable | compressed: Wi-Fi (the Jackal's JPEGs, republished
                                                    here) -->
-  <arg name="plot" default="false" />         <!-- live view: tracking image + top view (needs a display) -->
-  <arg name="video" default="false" />        <!-- with plot: record it to data/runs/<run>/view.mp4 -->
   <arg name="record" default="false" />       <!-- rosbag the input, references and estimate to run.bag (replayable) -->
-  <arg name="rviz" default="false" />         <!-- the estimator's rviz view -->
+  <arg name="rviz" />                         <!-- rviz/view.rviz (needs a display) -->
   <arg name="odom_topic" default="none" />    <!-- a reference -> odom.txt, e.g. /odometry/filtered; none: off -->
   <arg name="gnss_topic" default="none" />    <!-- outdoors: the simpleRTK3B's NavSatFix topic -> gnss.txt -->
   <arg name="mocap_server" default="" />      <!-- VRPN server (Motive), e.g. <Motive PC IP>; "": none -->
@@ -40,8 +40,8 @@
     <arg name="run" value="$(arg run)" />
     <arg name="front_end" value="$(arg front_end)" />
     <arg name="transport" value="$(arg transport)" />
-    <arg name="plot" value="$(arg plot)" />
-    <arg name="video" value="$(arg video)" />
+    <arg name="plot" value="false" />          <!-- live_plot.py (matplotlib) is compare.launch's view -->
+    <arg name="video" value="false" />
     <arg name="record" value="$(arg record)" />
     <arg name="rviz" value="$(arg rviz)" />
     <arg name="odom_topic" value="$(arg odom_topic)" />

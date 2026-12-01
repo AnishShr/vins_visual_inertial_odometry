@@ -18,7 +18,7 @@ show_track: 1           # publish the tracking image (~image_track)
 flow_back: 1            # forward and backward optical flow (0.5 px check)
 detector: "gftt"        # new features: gftt (cv::goodFeaturesToTrack) or superpoint (needs superpoint_model)
 detect_on: "image"      # the image the detector runs on: image (grey camera image) or let (LET-NET2's map as grey)
-draw_on: "image"        # what ~image_track draws the tracks on: image or let (LET-NET2's maps, front_end let only)
+draw_on: "let"          # what ~image_track draws the tracks on: let (LET-NET2's maps; the image with front_end klt) or image
 
 #LET-NET2 (front_end let) in ONNX Runtime
 let_model: "weight/letnet2_desc.onnx"   # relative to the LET-NET2 repository

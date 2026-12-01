@@ -32,7 +32,7 @@
   <arg name="plot" default="true" />          <!-- live view: tracking image + top view against odom_topic -->
   <arg name="video" default="false" />        <!-- true, with plot: record it to data/runs/<run>/view.mp4 -->
   <arg name="record" default="false" />       <!-- rosbag the input again + the estimate to run.bag (2.6 GB here) -->
-  <arg name="rviz" default="false" />
+  <arg name="rviz" default="false" />         <!-- rviz/view.rviz: map, poses, camera + tracking images -->
   <arg name="odom_topic" default="/odometry/filtered" />  <!-- reference -> odom.txt; none: off -->
   <arg name="gnss_topic" default="none" />    <!-- a NavSatFix topic -> gnss.txt, once a bag has RTK fixes -->
   <arg name="loop" default="false" />         <!-- true: loop closure behind the estimator, /loop_fusion/odometry_rect -> trajectory_rect.txt -->

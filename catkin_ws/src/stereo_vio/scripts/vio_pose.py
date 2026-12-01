@@ -10,8 +10,12 @@ frame of their own (z up along gravity; origin and heading wherever they initial
 z up along gravity, the origin at body_frame's first estimated pose and x along its heading then (yaw only, no roll or
 pitch). Both tracks share that anchor, so they start together at zero and part only where a loop closes. body_frame's
 x axis must point forward (camera_link, base_link: yes; an optical frame: no).
-Only the pose is filled in (no twist, zero covariance). No TF is broadcast (body_frame already has a parent: the
-Jackal's odom -> base_link); in rviz, set the fixed frame to world_frame.
+Only the pose is filled in (no twist, zero covariance).
+
+tf, in a tree of its own (body_frame keeps its parent in the Jackal's tree, odom -> base_link -> ... -> camera_link):
+  /tf_static  world_frame -> estimator_frame: the anchor (the estimator's world frame placed in world_frame); it makes
+              world_frame known to rviz, and vio_map.py reads it
+  /tf         world_frame -> estimate_frame: body_frame's raw estimate, at most once per tf_period (rviz follows it)
 
 Params (all required): ~config (config/pose_output.yaml), ~raw_input, ~loop_input (none: no loop track), ~imu_topic.
 Python 3 (ROS Noetic).
@@ -24,11 +28,12 @@ import numpy as np
 import rospy
 import tf2_ros
 import yaml
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import PoseStamped, TransformStamped
 from nav_msgs.msg import Odometry, Path
 from sensor_msgs.msg import Imu
 
-KEYS = ("body_frame", "world_frame", "raw_odometry", "raw_path", "loop_odometry", "loop_path", "path_spacing")
+KEYS = ("body_frame", "world_frame", "estimator_frame", "estimate_frame", "tf_period", "raw_odometry", "raw_path",
+        "loop_odometry", "loop_path", "path_spacing")
 
 
 def quat_to_R(q):
@@ -64,6 +69,31 @@ def homogeneous(R, t):
     return T
 
 
+def imu_to_body(buf, imu_topic, body):
+    """(the IMU's frame, T_imu_body): the frame from the first imu_topic message, the transform from /tf_static (buf
+    must be listening); None on shutdown"""
+    imu_frame = rospy.wait_for_message(imu_topic, Imu).header.frame_id
+    while not rospy.is_shutdown():
+        try:
+            tf = buf.lookup_transform(imu_frame, body, rospy.Time(0), rospy.Duration(2.0)).transform
+            return imu_frame, homogeneous(quat_to_R(tf.rotation), [tf.translation.x, tf.translation.y, tf.translation.z])
+        except (tf2_ros.LookupException, tf2_ros.ConnectivityException, tf2_ros.ExtrapolationException):
+            rospy.logwarn("%s: waiting for /tf_static %s -> %s", rospy.get_name(), imu_frame, body)
+    return None
+
+
+def transform_msg(parent, child, T, stamp):
+    """geometry_msgs/TransformStamped of T (child's pose in parent)"""
+    out = TransformStamped()
+    out.header.stamp = stamp
+    out.header.frame_id = parent
+    out.child_frame_id = child
+    out.transform.translation.x, out.transform.translation.y, out.transform.translation.z = T[:3, 3]
+    r = out.transform.rotation
+    r.x, r.y, r.z, r.w = R_to_quat(T[:3, :3])
+    return out
+
+
 class VioPose(object):
     def __init__(self):
         path = rospy.get_param("~config")
@@ -73,6 +103,9 @@ class VioPose(object):
             raise RuntimeError("%s has no %s" % (path, ", ".join(missing)))
         self.body = cfg["body_frame"]
         self.world = cfg["world_frame"]
+        self.estimator_frame = cfg["estimator_frame"]
+        self.estimate_frame = cfg["estimate_frame"]
+        self.tf_period = float(cfg["tf_period"])
         self.spacing = float(cfg["path_spacing"])
         raw_input = rospy.get_param("~raw_input")
         loop_input = rospy.get_param("~loop_input")
@@ -81,18 +114,17 @@ class VioPose(object):
         # T_imu_body: the IMU's frame (the estimate's) from the IMU messages, the transform from /tf_static
         buf = tf2_ros.Buffer()
         self.listener = tf2_ros.TransformListener(buf)
-        imu_frame = rospy.wait_for_message(imu_topic, Imu).header.frame_id
-        tf = None
-        while tf is None and not rospy.is_shutdown():
-            try:
-                tf = buf.lookup_transform(imu_frame, self.body, rospy.Time(0), rospy.Duration(2.0)).transform
-            except (tf2_ros.LookupException, tf2_ros.ConnectivityException, tf2_ros.ExtrapolationException):
-                rospy.logwarn("vio_pose: waiting for /tf_static %s -> %s", imu_frame, self.body)
-        if tf is None:
+        found = imu_to_body(buf, imu_topic, self.body)
+        if found is None:
             return
-        self.T_imu_body = homogeneous(quat_to_R(tf.rotation), [tf.translation.x, tf.translation.y, tf.translation.z])
-        rospy.loginfo("vio_pose: %s's pose (from %s's) in %s, on %s%s", self.body, imu_frame, self.world,
-                      cfg["raw_odometry"], " and " + cfg["loop_odometry"] if loop_input != "none" else "")
+        imu_frame, self.T_imu_body = found
+        rospy.loginfo("vio_pose: %s's pose (from %s's) in %s, on %s%s; tf %s -> %s (anchor) and %s", self.body,
+                      imu_frame, self.world, cfg["raw_odometry"],
+                      " and " + cfg["loop_odometry"] if loop_input != "none" else "", self.world, self.estimator_frame,
+                      self.estimate_frame)
+        self.static_tf = tf2_ros.StaticTransformBroadcaster()
+        self.tf = tf2_ros.TransformBroadcaster()
+        self.last_tf = None  # stamp of the last estimate_frame transform
 
         self.anchor = None  # world_frame <- the estimator's world frame, set by the first raw estimate
         self.tracks = {}
@@ -118,8 +150,13 @@ class VioPose(object):
             heading = math.atan2(T[1, 0], T[0, 0])  # body_frame's x axis, projected on the horizontal plane
             c, s = math.cos(heading), math.sin(heading)
             self.anchor = np.linalg.inv(homogeneous(np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]), T[:3, 3]))
+            self.static_tf.sendTransform(transform_msg(self.world, self.estimator_frame, self.anchor,
+                                                       msg.header.stamp))
         T = self.anchor.dot(T)
         track = self.tracks[name]
+        if name == "raw" and (self.last_tf is None or (msg.header.stamp - self.last_tf).to_sec() >= self.tf_period):
+            self.last_tf = msg.header.stamp
+            self.tf.sendTransform(transform_msg(self.world, self.estimate_frame, T, msg.header.stamp))
 
         out = Odometry()
         out.header.stamp = msg.header.stamp

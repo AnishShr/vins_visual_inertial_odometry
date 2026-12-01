@@ -25,7 +25,9 @@ apt:
   - ros-noetic-compressed-image-transport   # transport:=compressed (the Jackal's JPEGs over Wi-Fi)
   - ros-noetic-tf
   - ros-noetic-tf2-ros
+  - ros-noetic-message-filters
   - ros-noetic-rosbag
+  - ros-noetic-rviz                         # the view (rviz/view.rviz)
 
 # Python modules the scripts import (check imports them with ROS sourced); requirements.txt has the pip ones
 python_modules: [numpy, yaml, matplotlib, cv2, rospy, rosbag, rostopic, tf2_ros, catkin]

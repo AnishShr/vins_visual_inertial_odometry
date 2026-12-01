@@ -9,13 +9,13 @@
          /stereo_vio/odometry, /stereo_vio/path              the estimator's own estimate
        Settings: config/letvins.yaml (LET-NET2 on the GPU: let_device cuda) (read at each start, no rebuild). The run folder,
        data/runs/<run>, is overwritten at each start. To compare with the Jackal's odometry, use compare.launch on a bag.
-       Start with the robot standing still. -->
+       rviz (rviz/view.rviz, rviz:=false for none) shows the visual map (/stereo_vio/map), the camera's poses, the
+       camera images and the tracking image with the keypoints. Start with the robot standing still. -->
   <arg name="run" default="letvins" /> <!-- the run's folder in data/runs (overwritten at each start) -->
   <arg name="camera" default="stereo" />      <!-- stereo (infra1/2 + IMU) | infra1 (left infrared + IMU) | color -->
   <arg name="front_end" default="let" />      <!-- let (KLT on LET-NET2's maps, LET-NET2 on let_device) | klt (plain VINS-Fusion) -->
   <arg name="transport" default="raw" />      <!-- raw: a cable to the Jackal | compressed: Wi-Fi (the Jackal's JPEGs) -->
-  <arg name="rviz" default="false" />         <!-- the estimator's rviz view -->
-  <arg name="plot" default="false" />         <!-- live window: tracking image + top view (needs a display) -->
+  <arg name="rviz" default="true" />          <!-- rviz/view.rviz: map, poses, camera + tracking images (false: none) -->
   <arg name="record" default="false" />       <!-- rosbag the input and the estimate to data/runs/<run>/run.bag -->
   <arg name="odom_topic" default="none" />    <!-- e.g. /odometry/filtered: also record it (odom.txt), to compare later -->
 
@@ -27,7 +27,6 @@
     <arg name="front_end" value="$(arg front_end)" />
     <arg name="transport" value="$(arg transport)" />
     <arg name="rviz" value="$(arg rviz)" />
-    <arg name="plot" value="$(arg plot)" />
     <arg name="record" value="$(arg record)" />
     <arg name="odom_topic" value="$(arg odom_topic)" />
   </include>

@@ -66,9 +66,10 @@ roslaunch stereo_vio letvins.launch             # LET-VINS
 roslaunch stereo_vio letvins_loop.launch        # LET-VINS + loop closure
 ```
 
-One at a time. No reference or ground truth, nothing recorded, no window. Each writes its run folder,
-`data/runs/<launch name>` (overwritten at each start): the config it used, its trajectory and timing. Arguments:
-`camera`, `front_end`, `transport`, `rviz`, `plot`, `record`, `odom_topic`, `run`
+One at a time. No reference or ground truth, nothing recorded. rviz opens with the map, the poses and the images
+([The live view](#the-live-view-rviz); `rviz:=false` for none, e.g. over ssh without a display). Each writes its run
+folder, `data/runs/<launch name>` (overwritten at each start): the config it used, its trajectory and timing.
+Arguments: `camera`, `front_end`, `transport`, `rviz`, `record`, `odom_topic`, `run`
 ([configuration.md](configuration.md#launch-arguments)). For example, to record a live run for comparing later:
 `roslaunch stereo_vio letvins_loop.launch run:=hall_1 record:=true odom_topic:=/odometry/filtered`.
 
@@ -94,8 +95,30 @@ Driving forward makes x grow; turning left makes the yaw positive.
 - OpenVINS's track comes at the IMU rate (about 200 Hz), LET-VINS's once per processed camera frame.
 - `body_frame: base_link` in `config/pose_output.yaml` publishes the robot's pose instead (`camera_link` sits about
   0.12 m ahead of it and swings around it in turns on the spot).
-- No TF is broadcast: `camera_link` already has a parent (the Jackal's `odom -> base_link -> ... -> camera_link`). In
-  rviz, set the fixed frame to `vio_odom`.
+- TF, in a tree of its own, apart from the Jackal's. `camera_link` keeps its one parent there
+  (`odom -> base_link -> ... -> camera_link`):
+  - `vio_odom -> vio_world` on `/tf_static`: the estimator's world frame placed in `vio_odom`, set at the first
+    estimate;
+  - `vio_odom -> vio_camera_link` on `/tf`: the raw estimate of `camera_link`, at most 20 times a second.
+
+  Names and rate are in `config/pose_output.yaml` (`estimator_frame`, `estimate_frame`, `tf_period`).
+
+The visual map (`vio_map.py`, the same config file), `sensor_msgs/PointCloud2` in `vio_odom`:
+
+| topic | what |
+|---|---|
+| `/stereo_vio/map` | the estimator's 3D points (from its keyframes), each feature once, at its latest estimate; once a second |
+| `/stereo_vio/map_points` | the latest keyframe's points: what the estimator tracks now |
+| `/stereo_vio/map_loop` | with loop closure: the map with each point moved by its keyframe's pose-graph correction |
+| `/stereo_vio/path_graph` | with loop closure (`nav_msgs/Path`): `camera_link` at the keyframes after the pose graph, redrawn at each optimisation |
+
+- The points come from the keyframes, which both estimators already publish for `loop_fusion`:
+  - LET-VINS: `/let_vins_estimator/keyframe_point`;
+  - OpenVINS: `/ov_msckf/loop_feats`.
+- Points farther than 20 m from their keyframe are left out (`map_max_range`). The published clouds keep one point
+  per 5 cm cube (`map_voxel`).
+- `/stereo_vio/path_loop` only grows: its past poses keep the correction they had when published. `path_graph` and
+  `map_loop` are redrawn after each optimisation, so they show the whole loop-closed trajectory and map.
 
 Check from any machine on the Jackal's roscore:
 
@@ -103,6 +126,37 @@ Check from any machine on the Jackal's roscore:
 rostopic hz /stereo_vio/odometry
 rostopic echo -n 1 /stereo_vio/odometry_loop
 ```
+
+### The live view (rviz)
+
+`rviz/view.rviz`, opened by the live launch files (`rviz:=true`, the default) and by `compare.launch rviz:=true`.
+Fixed frame `vio_odom`; the view orbits around the estimated camera (`vio_camera_link`) and follows it.
+
+| display | what |
+|---|---|
+| map (grey), map (loop closure) (pink) | `/stereo_vio/map`, `/stereo_vio/map_loop` |
+| tracked points (green) | `/stereo_vio/map_points` |
+| path (yellow) | `/stereo_vio/path`, the raw estimate |
+| path (loop closure) (red), path (pose graph) (pink) | `/stereo_vio/path_loop`, `/stereo_vio/path_graph` |
+| camera (axes), camera (loop closure) (red arrow) | `vio_camera_link`, `/stereo_vio/odometry_loop` |
+| left camera, right camera (left column) | the images the estimator gets: `/camera/infra1/image_rect_raw`, `/camera/infra2/image_rect_raw` (under `/stereo_vio` with `transport:=compressed`) |
+| tracks (bottom) | the tracking image with the keypoints, left and right side by side |
+
+The tracking image:
+- **LET-VINS** (`/let_vins_estimator/image_track`): draws the keypoints on LET-NET2's feature maps, which its KLT
+  tracks on (`draw_on: "let"` in `config/letvins.yaml`; `"image"` draws them on the camera images). With
+  `front_end:=klt` there are no maps, and it draws on the images.
+- **OpenVINS** (`/ov_msckf/trackhist`): draws on the images it tracks on: the camera images, or with `front_end:=let`
+  LET-NET2's maps.
+
+The keypoints' colour shows how long each has been tracked (LET-VINS: blue new, red long; green arrows: the motion
+since the last frame, green dots: the right image's matches).
+
+The image displays subscribe to `/stereo_vio/view/left`, `/stereo_vio/view/right` and `/stereo_vio/view/tracks`. The
+launch file remaps these to the run's topics, so the same view works for both estimators, every `camera` and every
+`transport`. With `transport:=raw`, the camera images in rviz are a second copy of each image stream over the cable
+(one per subscribing node). Untick them in the Displays panel to save that. Ctrl+S in rviz saves layout changes into
+`rviz/view.rviz`.
 
 Underneath, the estimators publish the IMU's pose (`camera_imu_optical_frame`: z forward, x right, y down) in a world
 frame of their own: OpenVINS on `/ov_msckf/odomimu` (frame `global`), LET-VINS on `/let_vins_estimator/odometry`

@@ -55,6 +55,16 @@ The estimator fell behind and the launch ended with the bag. Check the time per 
 LET-VINS, use the GPU or more `let_threads`. Or replay at `rate:=0.5`. Keep the laptop on AC power: on battery it ran
 about 1.5 times slower.
 
+### rviz: `Fixed Frame [vio_odom] does not exist`, no map, the view doesn't follow the camera
+
+Until the estimator's first estimate, nothing is in `vio_odom` yet. `vio_pose.py` puts `vio_odom` on `/tf_static`
+with that first estimate, and the map appears up to a second after the first keyframe. If they never come:
+- `rostopic hz /stereo_vio/odometry` (the estimate);
+- `rostopic hz /let_vins_estimator/keyframe_point` (LET-VINS) or `/ov_msckf/loop_feats` (OpenVINS): the map's input.
+
+A camera panel stays black when its topic has no images. With `camera:=infra1` or `color`, the right camera panel
+stays empty.
+
 ### `loops.txt` is empty
 
 No place was recognised. A loop needs the robot back where it was before, facing the same way, after more than about

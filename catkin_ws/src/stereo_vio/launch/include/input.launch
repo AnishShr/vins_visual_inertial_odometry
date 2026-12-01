@@ -1,7 +1,7 @@
 <launch>
   <!-- stereo_vio: what include/letvins.launch and include/openvins.launch share. The camera's images, raw or as the Jackal's JPEGs
-       republished as raw images under /stereo_vio, a bag played in place of the Jackal, the input recorded, and the
-       mocap ground truth. Included, not run on its own. -->
+       republished as raw images under /stereo_vio, a bag played in place of the Jackal, the input recorded, the
+       mocap ground truth, and the two views (rviz, live_plot.py). Included, not run on its own. -->
   <arg name="camera" />       <!-- color | infra1 | stereo -->
   <arg name="transport" />    <!-- raw | compressed -->
   <arg name="prefix" />       <!-- "" (raw) or /stereo_vio (compressed): where the estimator reads the raw images -->
@@ -16,7 +16,8 @@
   <arg name="gnss_topic" />   <!-- none, or a GNSS fix (sensor_msgs/NavSatFix), written to run_dir/gnss.txt -->
   <arg name="plot" />         <!-- true: live_plot.py's window (tracking image + top view against odom_topic) -->
   <arg name="video" />        <!-- true (with plot): that window recorded to run_dir/view.mp4 -->
-  <arg name="tracking_image" /> <!-- the estimator's tracking image, shown in the plot -->
+  <arg name="rviz" />         <!-- true: rviz/view.rviz (map, poses, camera and tracking images) -->
+  <arg name="tracking_image" /> <!-- the estimator's tracking image (keypoints), shown in rviz and the plot -->
   <arg name="loop_topic" />   <!-- none, or the loop-corrected odometry (/loop_fusion/odometry_rect): plotted, recorded -->
   <!-- "none", not "": roslaunch drops a command-line arg with an empty value and would use the default instead -->
   <arg name="odom" value="$(eval odom_topic not in ('', 'none'))" />
@@ -89,6 +90,17 @@
     <param name="video" value="$(eval run_dir + '/view.mp4' if str(video).lower() in ('true', '1') else 'none')" />
     <param name="video_fps" value="10" />
     <param name="period" value="0.5" />
+  </node>
+
+  <!-- rviz (rviz/view.rviz, fixed frame vio_odom): the visual map (vio_map.py), the camera's poses (vio_pose.py: raw,
+       loop-corrected, pose graph) and three images: the left and right camera images as the estimator gets them, and
+       its tracking image with the keypoints (LET-VINS: on LET-NET2's maps, draw_on in config/letvins.yaml). The view's
+       image topics, /stereo_vio/view/*, are placeholders, remapped here to this run's topics. -->
+  <arg name="left_image" value="$(eval prefix + ('/camera/color/image_raw' if camera == 'color' else '/camera/infra1/image_rect_raw'))" />
+  <node if="$(arg rviz)" pkg="rviz" type="rviz" name="rviz_view" args="-d $(find stereo_vio)/rviz/view.rviz">
+    <remap from="/stereo_vio/view/left" to="$(arg left_image)" />
+    <remap if="$(arg stereo)" from="/stereo_vio/view/right" to="$(arg prefix)/camera/infra2/image_rect_raw" />
+    <remap from="/stereo_vio/view/tracks" to="$(arg tracking_image)" />
   </node>
 
   <!-- The input as it came over the network (JPEG topics with transport compressed), the camera calibration, the
