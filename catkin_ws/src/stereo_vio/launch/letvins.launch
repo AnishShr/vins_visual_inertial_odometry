@@ -19,7 +19,8 @@
   <arg name="rviz" default="true" />          <!-- rviz/view.rviz: map, poses, camera + tracking images (false: none) -->
   <arg name="save" default="false" />         <!-- true: keep the run's files in data/runs/<run> (trajectory, timing) -->
   <arg name="record" default="false" />       <!-- rosbag the input and the estimate to data/runs/<run>/run.bag (saves) -->
-  <arg name="odom_topic" default="none" />    <!-- e.g. /odometry/filtered: with save, odom.txt, to compare later -->
+  <arg name="odom_topic" default="/odometry/filtered" />  <!-- the Jackal's odometry: drawn in rviz next to the VIO;
+                                                            with save, odom.txt; none: off -->
 
   <include file="$(find stereo_vio)/launch/include/live.launch">
     <arg name="vio" value="letvins" />

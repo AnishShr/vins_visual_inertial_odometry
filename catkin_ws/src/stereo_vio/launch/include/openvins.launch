@@ -118,6 +118,7 @@
     <param name="config" value="$(arg pose_settings)" />
     <param name="raw_input" value="/ov_msckf/odomimu" />
     <param name="loop_input" value="$(eval '/loop_fusion/odometry_rect' if str(loop).lower() in ('true', '1') else 'none')" />
+    <param name="reference_input" value="$(eval odom_topic if odom_topic not in ('', 'none') else 'none')" />
     <param name="imu_topic" value="/camera/imu" />
   </node>
 

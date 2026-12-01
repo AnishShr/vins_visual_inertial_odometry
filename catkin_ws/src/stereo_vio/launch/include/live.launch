@@ -31,7 +31,8 @@
                                                    here) -->
   <arg name="record" default="false" />       <!-- rosbag the input, references and estimate to run.bag (replayable) -->
   <arg name="rviz" />                         <!-- rviz/view.rviz (needs a display) -->
-  <arg name="odom_topic" default="none" />    <!-- a reference -> odom.txt, e.g. /odometry/filtered; none: off -->
+  <arg name="odom_topic" default="none" />    <!-- the robot's odometry, e.g. /odometry/filtered: drawn in rviz
+                                                   (/stereo_vio/path_reference), odom.txt with save; none: off -->
   <arg name="gnss_topic" default="none" />    <!-- outdoors: the simpleRTK3B's NavSatFix topic -> gnss.txt -->
   <arg name="mocap_server" default="" />      <!-- VRPN server (Motive), e.g. <Motive PC IP>; "": none -->
   <arg name="mocap_body" default="jackal" />

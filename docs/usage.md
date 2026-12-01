@@ -100,8 +100,15 @@ Driving forward makes x grow; turning left makes the yaw positive.
 | `/stereo_vio/path` | `nav_msgs/Path` | the same, a pose every 0.1 m |
 | `/stereo_vio/odometry_loop` | `nav_msgs/Odometry` | with loop closure (`*_loop.launch`) |
 | `/stereo_vio/path_loop` | `nav_msgs/Path` | the same, a pose every 0.1 m |
+| `/stereo_vio/odometry_reference` | `nav_msgs/Odometry` | the robot's odometry (`odom_topic`, default `/odometry/filtered`) as `camera_link`, for comparing by eye |
+| `/stereo_vio/path_reference` | `nav_msgs/Path` | the same, a pose every 0.1 m |
 
-- Both tracks start together at (0, 0, 0) and part only where a loop closes.
+- Both VIO tracks start together at (0, 0, 0) and part only where a loop closes.
+- The reference track is the Jackal's odometry (`base_link` in `odom`) moved to `camera_link` with `/tf_static`.
+  It starts with its first message after the VIO's start, at the VIO's pose at that time stamp: same position and
+  heading (as `eval_runs.py`'s `align.method: start`). With `/odometry/filtered` at 50 Hz that is within 20 ms of
+  the VIO's start, at the origin of `vio_odom`. The two paths then part only as either drifts.
+- If the camera's and the odometry's clocks differ, it never starts, and `vio_pose` warns.
 - Only the pose is filled in (no twist, zero covariance).
 - OpenVINS's track comes at the IMU rate (about 200 Hz), LET-VINS's once per processed camera frame.
 - `body_frame: base_link` in `config/pose_output.yaml` publishes the robot's pose instead (`camera_link` sits about
@@ -147,6 +154,7 @@ Fixed frame `vio_odom`; the view orbits around the estimated camera (`vio_camera
 |---|---|
 | map (grey), map (loop closure) (pink) | `/stereo_vio/map`, `/stereo_vio/map_loop` |
 | tracked points (green) | `/stereo_vio/map_points` |
+| path (odometry) (white, thick), camera (odometry) (white arrow) | `/stereo_vio/path_reference`, `/stereo_vio/odometry_reference`: the Jackal's `/odometry/filtered` (`odom_topic`; `none` hides it) |
 | path (yellow) | `/stereo_vio/path`, the raw estimate |
 | path (loop closure) (red), path (pose graph) (pink) | `/stereo_vio/path_loop`, `/stereo_vio/path_graph` |
 | camera (axes), camera (loop closure) (red arrow) | `vio_camera_link`, `/stereo_vio/odometry_loop` |

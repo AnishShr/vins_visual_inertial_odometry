@@ -52,7 +52,7 @@ the time per frame of two runs (`letvins_timing.txt`, column `front_end_ms`). At
 | `openvins/kalibr_imu_chain.yaml` | OpenVINS's IMU noise |
 | `let_image.yaml` | LET-NET2's images for OpenVINS (`front_end:=let`): `device`, `threads`, `output` |
 | `loop_fusion.yaml` | loop closure (`*_loop.launch`, `compare.launch loop:=true`): `keyframe_distance`, `save_image` |
-| `pose_output.yaml` | what is published: the poses (`body_frame`: `camera_link` or `base_link`, `world_frame`, topics, `path_spacing`), the tf frames (`estimator_frame`, `estimate_frame`, `tf_period`) and the map (topics, `map_period`, `map_max_range`, `map_voxel`) |
+| `pose_output.yaml` | what is published: the poses (`body_frame`: `camera_link` or `base_link`, `world_frame`, topics incl. the odometry reference's, `path_spacing`), the tf frames (`estimator_frame`, `estimate_frame`, `tf_period`) and the map (topics, `map_period`, `map_max_range`, `map_voxel`) |
 | `eval.yaml` | `eval_runs.py`: reference, alignment, errors, `save`, figure |
 
 The keys that come from the camera (image topics, sizes, intrinsics, camera-IMU extrinsics) are written by
@@ -82,7 +82,7 @@ The estimator and loop closure are fixed by the file; the rest can be changed:
 | `rviz` | `true` | rviz: map, poses, camera and tracking images ([usage.md](usage.md#the-live-view-rviz)); `false` without a display |
 | `save` | `false` | `true`: keep the run's files in `data/runs/<run>` (config, trajectory, timing). `false`: no files there; the estimator's config goes to `/tmp/stereo_vio/<run>` |
 | `record` | `false` | rosbag the input and the estimate to `run.bag` (saves the run) |
-| `odom_topic` | `none` | e.g. `/odometry/filtered`: with `save`, also write it (`odom.txt`), to compare the run later |
+| `odom_topic` | `/odometry/filtered` | the robot's odometry: drawn in rviz next to the VIO (`/stereo_vio/path_reference`); with `save`, also written to `odom.txt`; `none`: off |
 
 ### Comparison on a bag: `compare.launch`
 
@@ -99,7 +99,7 @@ The estimator and loop closure are fixed by the file; the rest can be changed:
 | `plot` / `video` | `true` / `false` | live window / record it to `view.mp4` (saves the run) |
 | `record` | `false` | rosbag the input and the estimate to `run.bag` (saves the run) |
 | `rviz` | `false` | the rviz view, as live |
-| `odom_topic` | `/odometry/filtered` | the reference: the plot's, and `odom.txt` with `save` (`none`: off) |
+| `odom_topic` | `/odometry/filtered` | the reference: the plot's and rviz's, and `odom.txt` with `save` (`none`: off) |
 | `gnss_topic` | `none` | a `sensor_msgs/NavSatFix` topic for `gnss.txt` (with `save`) |
 | `transport` | `raw` | `compressed` for a bag of the Jackal's JPEG topics |
 | `data` | the repository's `data/` | where `runs/` go |

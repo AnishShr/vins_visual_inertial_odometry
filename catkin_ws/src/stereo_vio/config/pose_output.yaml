@@ -14,6 +14,8 @@ raw_odometry: /stereo_vio/odometry          # nav_msgs/Odometry, the estimator's
 raw_path: /stereo_vio/path                  # nav_msgs/Path of it (latched)
 loop_odometry: /stereo_vio/odometry_loop    # with loop closure: the estimate with loop_fusion's latest loop correction
 loop_path: /stereo_vio/path_loop            # (grows; past poses are not redrawn when a loop closes)
+reference_odometry: /stereo_vio/odometry_reference  # with odom_topic (e.g. /odometry/filtered): the robot's odometry
+reference_path: /stereo_vio/path_reference          # as body_frame, placed on the raw estimate where it starts
 path_spacing: 0.1              # [m] a path pose every this far; 0: no paths
 
 # tf, in a tree of its own: body_frame keeps its one parent in the Jackal's tree (odom -> base_link -> camera_link)

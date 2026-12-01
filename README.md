@@ -151,6 +151,7 @@ keeps the run's files (trajectory, timing) in `data/runs/<run>`.
 
 rviz opens with them (`rviz:=false` for none):
 - the map and the camera's poses in `vio_odom`, following the camera;
+- the Jackal's `/odometry/filtered` as a white path, starting on the VIO's pose (`odom_topic:=none` to leave it out);
 - the left and right camera images;
 - the tracking image with the keypoints. LET-VINS draws them on LET-NET2's feature maps, OpenVINS on the camera
   images.
@@ -194,7 +195,7 @@ roslaunch stereo_vio compare.launch vio:=letvins run:=letvins bag:=/path/to/bag.
 | `video` | `false` | with `plot`: record that window to `view.mp4` (saves the run) |
 | `rviz` | `false` | rviz: map, poses, camera and tracking images |
 | `record` | `false` | rosbag the input and the estimate to `run.bag` (saves the run) |
-| `odom_topic` | `/odometry/filtered` | the reference: drawn in the plot window; with `save`, written to `odom.txt` (`none`: off) |
+| `odom_topic` | `/odometry/filtered` | the reference: drawn in the plot window and rviz (white path); with `save`, written to `odom.txt` (`none`: off) |
 | `gnss_topic` | `none` | a `sensor_msgs/NavSatFix` topic; with `save`, written to `gnss.txt` |
 | `data` | the repository's `data/` | where `runs/` go |
 

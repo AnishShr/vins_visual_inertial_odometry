@@ -3,6 +3,10 @@
 robot (~config's body_frame, e.g. camera_link or base_link):
   raw    the estimator's own estimate (OpenVINS /ov_msckf/odomimu, LET-VINS /let_vins_estimator/odometry)
   loop   with loop:=true, the same with loop_fusion's latest loop correction (/loop_fusion/odometry_rect)
+  reference  with ~reference_input (e.g. the Jackal's /odometry/filtered, base_link in odom): the same frame from the
+         robot's odometry, for comparing by eye (rviz). body_frame from the odometry's child frame by /tf_static. It starts
+         with its first message after the raw estimate's start, put on the estimate's pose at that stamp (position
+         and heading, as eval_runs.py's align.method start); they part as either drifts.
 
 The estimators publish the IMU's pose (the RealSense's camera_imu_optical_frame: z forward, x right, y down) in a world
 frame of their own (z up along gravity; origin and heading wherever they initialised). This node moves it to body_frame
@@ -17,12 +21,16 @@ tf, in a tree of its own (body_frame keeps its parent in the Jackal's tree, odom
               world_frame known to rviz, and vio_map.py reads it
   /tf         world_frame -> estimate_frame: body_frame's raw estimate, at most once per tf_period (rviz follows it)
 
-Params (all required): ~config (config/pose_output.yaml), ~raw_input, ~loop_input (none: no loop track), ~imu_topic.
+Params (all required): ~config (config/pose_output.yaml), ~raw_input, ~loop_input (none: no loop track),
+~reference_input (none: no reference track), ~imu_topic.
 Python 3 (ROS Noetic).
 """
 from __future__ import division, print_function
 
+import bisect
 import math
+import threading
+from collections import deque
 
 import numpy as np
 import rospy
@@ -33,7 +41,9 @@ from nav_msgs.msg import Odometry, Path
 from sensor_msgs.msg import Imu
 
 KEYS = ("body_frame", "world_frame", "estimator_frame", "estimate_frame", "tf_period", "raw_odometry", "raw_path",
-        "loop_odometry", "loop_path", "path_spacing")
+        "loop_odometry", "loop_path", "reference_odometry", "reference_path", "path_spacing")
+PENDING = 500  # reference messages kept while the estimate hasn't reached their stamps (10 s of a 50 Hz odometry)
+RAW_KEEP = 6000  # raw poses kept until the reference is placed (30 s of OpenVINS's 200 Hz)
 
 
 def quat_to_R(q):
@@ -67,6 +77,13 @@ def homogeneous(R, t):
     T[:3, :3] = R
     T[:3, 3] = t
     return T
+
+
+def yaw_only(T):
+    """T's position with only its heading (body x axis projected on the horizontal plane): no roll or pitch"""
+    h = math.atan2(T[1, 0], T[0, 0])
+    c, s = math.cos(h), math.sin(h)
+    return homogeneous(np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]), T[:3, 3])
 
 
 def imu_to_body(buf, imu_topic, body):
@@ -109,57 +126,127 @@ class VioPose(object):
         self.spacing = float(cfg["path_spacing"])
         raw_input = rospy.get_param("~raw_input")
         loop_input = rospy.get_param("~loop_input")
+        reference_input = rospy.get_param("~reference_input")
         imu_topic = rospy.get_param("~imu_topic")
 
         # T_imu_body: the IMU's frame (the estimate's) from the IMU messages, the transform from /tf_static
-        buf = tf2_ros.Buffer()
-        self.listener = tf2_ros.TransformListener(buf)
-        found = imu_to_body(buf, imu_topic, self.body)
+        self.buf = tf2_ros.Buffer()
+        self.listener = tf2_ros.TransformListener(self.buf)
+        found = imu_to_body(self.buf, imu_topic, self.body)
         if found is None:
             return
         imu_frame, self.T_imu_body = found
-        rospy.loginfo("vio_pose: %s's pose (from %s's) in %s, on %s%s; tf %s -> %s (anchor) and %s", self.body,
+        rospy.loginfo("vio_pose: %s's pose (from %s's) in %s, on %s%s%s; tf %s -> %s (anchor) and %s", self.body,
                       imu_frame, self.world, cfg["raw_odometry"],
-                      " and " + cfg["loop_odometry"] if loop_input != "none" else "", self.world, self.estimator_frame,
-                      self.estimate_frame)
+                      " and " + cfg["loop_odometry"] if loop_input != "none" else "",
+                      "; %s's on %s" % (reference_input, cfg["reference_odometry"]) if reference_input != "none" else "",
+                      self.world, self.estimator_frame, self.estimate_frame)
         self.static_tf = tf2_ros.StaticTransformBroadcaster()
         self.tf = tf2_ros.TransformBroadcaster()
         self.last_tf = None  # stamp of the last estimate_frame transform
 
+        self.lock = threading.Lock()
         self.anchor = None  # world_frame <- the estimator's world frame, set by the first raw estimate
         self.tracks = {}
-        self.add_track("raw", raw_input, cfg["raw_odometry"], cfg["raw_path"])
+        self.add_track("raw", cfg["raw_odometry"], cfg["raw_path"])
+        rospy.Subscriber(raw_input, Odometry, self.estimate, callback_args="raw", queue_size=200)
         if loop_input != "none":
-            self.add_track("loop", loop_input, cfg["loop_odometry"], cfg["loop_path"])
+            self.add_track("loop", cfg["loop_odometry"], cfg["loop_path"])
+            rospy.Subscriber(loop_input, Odometry, self.estimate, callback_args="loop", queue_size=200)
+        self.ref_pending = None  # the reference's messages until it is placed
+        if reference_input != "none":
+            self.add_track("reference", cfg["reference_odometry"], cfg["reference_path"])
+            self.raw_stamps, self.raw_poses = [], []  # the raw estimate (world_frame) until the reference is placed
+            self.ref_pending = deque(maxlen=PENDING)
+            self.ref_body = None  # T_child_body: body_frame in the odometry's child frame (base_link)
+            self.ref_anchor = None  # world_frame <- the odometry's frame
+            self.raw_start = None  # (t0, pose): the estimate's first pose (world_frame's origin)
+            self.warned = self.warned_clock = False
+            rospy.Subscriber(reference_input, Odometry, self.reference, queue_size=200)
 
-    def add_track(self, name, topic, odometry_topic, path_topic):
+    def add_track(self, name, odometry_topic, path_topic):
         path = Path()
         path.header.frame_id = self.world
         self.tracks[name] = {"odom": rospy.Publisher(odometry_topic, Odometry, queue_size=100),
                              "path_pub": rospy.Publisher(path_topic, Path, queue_size=1, latch=True)
                              if self.spacing > 0 else None,
                              "path": path, "last": None}
-        rospy.Subscriber(topic, Odometry, self.callback, callback_args=name, queue_size=200)
 
-    def callback(self, msg, name):
+    def estimate(self, msg, name):
         p, q = msg.pose.pose.position, msg.pose.pose.orientation
         T = homogeneous(quat_to_R(q), [p.x, p.y, p.z]).dot(self.T_imu_body)  # body_frame in the estimator's world
         if self.anchor is None:
             if name != "raw":
                 return  # the loop track starts with the raw one, on its anchor
-            heading = math.atan2(T[1, 0], T[0, 0])  # body_frame's x axis, projected on the horizontal plane
-            c, s = math.cos(heading), math.sin(heading)
-            self.anchor = np.linalg.inv(homogeneous(np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]), T[:3, 3]))
+            self.anchor = np.linalg.inv(yaw_only(T))
             self.static_tf.sendTransform(transform_msg(self.world, self.estimator_frame, self.anchor,
                                                        msg.header.stamp))
         T = self.anchor.dot(T)
-        track = self.tracks[name]
         if name == "raw" and (self.last_tf is None or (msg.header.stamp - self.last_tf).to_sec() >= self.tf_period):
             self.last_tf = msg.header.stamp
             self.tf.sendTransform(transform_msg(self.world, self.estimate_frame, T, msg.header.stamp))
+        self.publish(name, T, msg.header.stamp)
+        if name == "raw" and self.ref_pending is not None:
+            with self.lock:
+                if self.ref_anchor is None:
+                    if self.raw_start is None:
+                        self.raw_start = (msg.header.stamp.to_sec(), T)
+                    self.raw_stamps.append(msg.header.stamp.to_sec())
+                    self.raw_poses.append(T)
+                    if len(self.raw_stamps) > RAW_KEEP:  # not placed for long (clocks apart?): keep the newest
+                        del self.raw_stamps[:RAW_KEEP // 2], self.raw_poses[:RAW_KEEP // 2]
+                self.flush_reference()
 
+    def reference(self, msg):
+        with self.lock:
+            self.ref_pending.append(msg)
+            self.flush_reference()
+
+    def flush_reference(self):
+        """publish the pending reference messages that can be placed (called with self.lock held)"""
+        while self.ref_pending:
+            msg = self.ref_pending[0]
+            if self.ref_body is None:
+                try:
+                    tf = self.buf.lookup_transform(msg.child_frame_id, self.body, rospy.Time(0)).transform
+                except (tf2_ros.LookupException, tf2_ros.ConnectivityException, tf2_ros.ExtrapolationException):
+                    if not self.warned:
+                        rospy.logwarn("vio_pose: waiting for /tf_static %s -> %s (the reference's body)",
+                                      msg.child_frame_id, self.body)
+                        self.warned = True
+                    return
+                self.ref_body = homogeneous(quat_to_R(tf.rotation),
+                                            [tf.translation.x, tf.translation.y, tf.translation.z])
+            p, q = msg.pose.pose.position, msg.pose.pose.orientation
+            P = homogeneous(quat_to_R(q), [p.x, p.y, p.z]).dot(self.ref_body)  # body_frame in the odometry's frame
+            if self.ref_anchor is None:
+                t = msg.header.stamp.to_sec()
+                if self.raw_start is None:
+                    return  # no estimate yet
+                t0 = self.raw_start[0]  # the estimate's first pose: world_frame's origin
+                if t < t0:
+                    self.ref_pending.popleft()  # before the estimate's start: not shown
+                    continue
+                if t > self.raw_stamps[-1]:
+                    if t > self.raw_stamps[-1] + 2.0 and not self.warned_clock:
+                        rospy.logwarn("vio_pose: the reference's stamps are %.1f s ahead of the estimate's: are the "
+                                      "camera's and the odometry's clocks the same?", t - self.raw_stamps[-1])
+                        self.warned_clock = True
+                    return  # the estimate hasn't reached this stamp yet
+                i = bisect.bisect_left(self.raw_stamps, t)
+                if i > 0 and t - self.raw_stamps[i - 1] < self.raw_stamps[i] - t:
+                    i -= 1
+                # the reference's first pose onto the estimate's at that stamp: same position and heading
+                self.ref_anchor = yaw_only(self.raw_poses[i]).dot(np.linalg.inv(yaw_only(P)))
+                rospy.loginfo("vio_pose: reference starts %.3f s after the estimate, on its pose then", t - t0)
+                self.raw_stamps, self.raw_poses = [], []
+            self.ref_pending.popleft()
+            self.publish("reference", self.ref_anchor.dot(P), msg.header.stamp)
+
+    def publish(self, name, T, stamp):
+        track = self.tracks[name]
         out = Odometry()
-        out.header.stamp = msg.header.stamp
+        out.header.stamp = stamp
         out.header.frame_id = self.world
         out.child_frame_id = self.body
         pose = out.pose.pose
@@ -175,7 +262,7 @@ class VioPose(object):
             stamped.header = out.header
             stamped.pose = pose
             track["path"].poses.append(stamped)
-            track["path"].header.stamp = msg.header.stamp
+            track["path"].header.stamp = stamp
             track["path_pub"].publish(track["path"])
 
 

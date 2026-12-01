@@ -32,7 +32,9 @@ distributions or machines.
 - Published poses: `camera_link` (`body_frame` in `config/pose_output.yaml`) in `vio_odom`, pinned at camera_link's
   first pose (x forward, z up). TF in a tree of its own (`vio_odom -> vio_world` static anchor, `vio_odom ->
   vio_camera_link`), never `camera_link` (it has a parent in the Jackal's tree). `vio_map.py`: the visual map from the
-  keyframe points (+ pose-graph-corrected with loop closure). The evaluation compares `base_link` (via `/tf_static`)
+  keyframe points (+ pose-graph-corrected with loop closure). `odom_topic` (default `/odometry/filtered`, live and
+  bags) is also published as `/stereo_vio/path_reference` (camera_link; its first message after the VIO's start is put
+  on the VIO's pose at that stamp) for rviz. The evaluation compares `base_link` (via `/tf_static`)
   with the odometry, start-aligned, horizontal errors.
 - No files by default, live and on bags (`save:=false`: the estimator's config and camera_frames.yaml go to
   `/tmp/stereo_vio/<run>`; the C++ nodes' own vio.csv / loop_fusion results land there too). `save:=true`, or
