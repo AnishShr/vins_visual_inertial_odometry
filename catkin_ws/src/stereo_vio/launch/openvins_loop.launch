@@ -9,22 +9,25 @@
        nav_msgs/Odometry and nav_msgs/Path (vio_pose.py, config/pose_output.yaml):
          /stereo_vio/odometry, /stereo_vio/path              the estimator's own estimate
          /stereo_vio/odometry_loop, /stereo_vio/path_loop    with loop closure + pose graph (jumps when a loop closes)
-       Settings: config/openvins/, config/loop_fusion.yaml (read at each start, no rebuild). The run folder,
-       data/runs/<run>, is overwritten at each start. To compare with the Jackal's odometry, use compare.launch on a bag.
+       Settings: config/openvins/, config/loop_fusion.yaml (read at each start, no rebuild).
+       No files by default: save:=true (or record:=true) keeps the run in data/runs/<run>,
+       overwritten at each start. To compare with the Jackal's odometry, use compare.launch on a bag.
        rviz (rviz/view.rviz, rviz:=false for none) shows the visual map (/stereo_vio/map), the camera's poses, the
        camera images and the tracking image with the keypoints. Start with the robot standing still. -->
-  <arg name="run" default="openvins_loop" /> <!-- the run's folder in data/runs (overwritten at each start) -->
+  <arg name="run" default="openvins_loop" /> <!-- the run's name (its folder, with save) -->
   <arg name="camera" default="stereo" />      <!-- stereo (infra1/2 + IMU) | infra1 (left infrared + IMU) | color -->
   <arg name="front_end" default="klt" />      <!-- klt (stock OpenVINS) | let (on LET-NET2's maps) -->
   <arg name="transport" default="raw" />      <!-- raw: a cable to the Jackal | compressed: Wi-Fi (the Jackal's JPEGs) -->
   <arg name="rviz" default="true" />          <!-- rviz/view.rviz: map, poses, camera + tracking images (false: none) -->
-  <arg name="record" default="false" />       <!-- rosbag the input and the estimate to data/runs/<run>/run.bag -->
-  <arg name="odom_topic" default="none" />    <!-- e.g. /odometry/filtered: also record it (odom.txt), to compare later -->
+  <arg name="save" default="false" />         <!-- true: keep the run's files in data/runs/<run> (trajectory, timing) -->
+  <arg name="record" default="false" />       <!-- rosbag the input and the estimate to data/runs/<run>/run.bag (saves) -->
+  <arg name="odom_topic" default="none" />    <!-- e.g. /odometry/filtered: with save, odom.txt, to compare later -->
 
   <include file="$(find stereo_vio)/launch/include/live.launch">
     <arg name="vio" value="openvins" />
     <arg name="loop" value="true" />
     <arg name="run" value="$(arg run)" />
+    <arg name="save" value="$(arg save)" />
     <arg name="camera" value="$(arg camera)" />
     <arg name="front_end" value="$(arg front_end)" />
     <arg name="transport" value="$(arg transport)" />

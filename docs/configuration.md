@@ -75,29 +75,31 @@ The estimator and loop closure are fixed by the file; the rest can be changed:
 
 | arg | default | |
 |---|---|---|
-| `run` | the launch file's name | the run's folder, `data/runs/<run>` (overwritten at each start) |
+| `run` | the launch file's name | the run's name: its folder, `data/runs/<run>` with `save` (overwritten at each start) |
 | `camera` | `stereo` | `stereo` (infra1/2 + IMU), `infra1` (left infrared + IMU), `color` (colour + IMU) |
 | `front_end` | `klt` (OpenVINS), `let` (LET-VINS) | see the README |
 | `transport` | `raw` | `raw`: a cable to the Jackal; `compressed`: the Jackal's JPEG topics over Wi-Fi |
 | `rviz` | `true` | rviz: map, poses, camera and tracking images ([usage.md](usage.md#the-live-view-rviz)); `false` without a display |
-| `record` | `false` | rosbag the input and the estimate to `run.bag` |
-| `odom_topic` | `none` | e.g. `/odometry/filtered`: also record it (`odom.txt`), to compare the run later |
+| `save` | `false` | `true`: keep the run's files in `data/runs/<run>` (config, trajectory, timing). `false`: no files there; the estimator's config goes to `/tmp/stereo_vio/<run>` |
+| `record` | `false` | rosbag the input and the estimate to `run.bag` (saves the run) |
+| `odom_topic` | `none` | e.g. `/odometry/filtered`: with `save`, also write it (`odom.txt`), to compare the run later |
 
 ### Comparison on a bag: `compare.launch`
 
 | arg | default | |
 |---|---|---|
 | `vio` | required | `letvins` or `openvins` |
-| `run` | required | the run's folder, `data/runs/<run>`; a new name each run |
+| `run` | the estimator's name | the run's name: with `save`, its folder `data/runs/<run>` (a new name each run) |
+| `save` | `false` | `true`: write the run's files to `data/runs/<run>` (for `eval_runs.py`); `false`: none (the config goes to `/tmp/stereo_vio/<run>`) |
 | `bag` | `data/bags/vio_test_2.bag` | the bag |
 | `loop` | `false` | loop closure + pose graph |
 | `camera` | `stereo` | `stereo` (infra1/2 + IMU), `infra1` (left infrared + IMU) |
 | `front_end` | `let` (letvins), `klt` (openvins) | see the README |
 | `rate` | `1.0` | playback rate (`0.5` if the estimator falls behind) |
-| `plot` / `video` | `true` / `false` | live window / record it to `view.mp4` |
-| `record` | `false` | rosbag the input and the estimate to `run.bag` |
+| `plot` / `video` | `true` / `false` | live window / record it to `view.mp4` (saves the run) |
+| `record` | `false` | rosbag the input and the estimate to `run.bag` (saves the run) |
 | `rviz` | `false` | the rviz view, as live |
-| `odom_topic` | `/odometry/filtered` | the reference, `odom.txt` (`none`: off) |
-| `gnss_topic` | `none` | a `sensor_msgs/NavSatFix` topic for `gnss.txt` |
+| `odom_topic` | `/odometry/filtered` | the reference: the plot's, and `odom.txt` with `save` (`none`: off) |
+| `gnss_topic` | `none` | a `sensor_msgs/NavSatFix` topic for `gnss.txt` (with `save`) |
 | `transport` | `raw` | `compressed` for a bag of the Jackal's JPEG topics |
 | `data` | the repository's `data/` | where `runs/` go |

@@ -3,7 +3,7 @@
 does both and the estimator starts only once its config exists. ROS Noetic, Python 3.
 
   vio_start.py letvins|openvins|loop_fusion --camera color|infra1|stereo --front-end klt|let --template T
-               --run-dir D [--bag BAG] [--input-prefix P] [--behind letvins|openvins] [--dry-run]
+               --run-dir D --save true|false [--bag BAG] [--input-prefix P] [--behind letvins|openvins] [--dry-run]
                [ROS remapping args, from roslaunch]
 
 loop_fusion is VINS-Fusion's loop closure behind OpenVINS or LET-VINS (loop:=true in launch/include/openvins.launch / letvins.launch;
@@ -18,7 +18,11 @@ with --camera color), on the real images (also with front end let: BRIEF needs t
              (/let_net/<image topic>, which the launch starts; histogram_method NONE)
 --template   letvins: config/letvins.yaml; openvins: the folder config/openvins (estimator_config.yaml + IMU file);
              loop_fusion: config/loop_fusion.yaml
---run-dir    the run's folder (data/runs/<run>): the config, the trajectory and the timing go there
+--run-dir    the run's folder: data/runs/<run> (save:=true; the config, the trajectory and the timing go there) or,
+             without saving, /tmp/stereo_vio/<run> (only what the nodes need: the config, camera_frames.yaml; the C++
+             nodes' own result files land there too: let_vins vio.csv, loop_fusion vio_loop.csv and, when it stops,
+             its results)
+--save       true: also the timing files; false: none
 --bag        read the calibration from this ROS 1 bag instead of the live topics
 --input-prefix  the images come from PREFIX + the camera topic (/stereo_vio when the launch republishes the
              Jackal's JPEGs as raw images); the calibration topics (camera_info, /tf_static, IMU) are the camera's
@@ -29,10 +33,10 @@ From the camera (the first message of each topic; /tf_static is latched; live, i
   the images                     the camera frame (the image header's)
   /camera/imu                    the IMU frame
   /tf_static                     T_imu_cam of each camera, up the static transforms to a common root
-Writes (in --run-dir):
+Writes (in --run-dir; the timing files only with --save true):
   letvins:  letvins.yaml (+ letvins_cam0.yaml, _cam1.yaml), vio.csv (TUM poses, by let_vins), letvins_timing.txt
   openvins: openvins/ (estimator_config.yaml, kalibr_imu_chain.yaml, kalibr_imucam_chain.yaml), openvins_timing.txt
-  both:     camera_frames.yaml (the IMU frame in the camera's root frame, for eval_runs.py)
+  both:     camera_frames.yaml (the IMU frame in the camera's root frame, for eval_runs.py and live_plot.py)
   loop_fusion: loop_fusion.yaml + loop_fusion_cam0.yaml (not camera_frames.yaml: the estimator's node writes it);
              loop_fusion itself writes vio_loop.csv while it runs and, when it stops, trajectory_keyframes.txt,
              trajectory_loop.txt, loops.txt, map_vio.ply, map_loop.ply (+ ba_*.txt)
@@ -297,7 +301,7 @@ def write_letvins(a, setup, source):
     out = os.path.join(a.run_dir, "letvins.yaml")
     calib = [("num_of_cam", len(streams)), ("imu_topic", '"%s"' % IMU_TOPIC), ("image_width", w), ("image_height", h),
              ("output_path", '"%s"' % a.run_dir), ("flow_type", 2 if a.front_end == "let" else 0),
-             ("timing_path", '"%s"' % os.path.join(a.run_dir, "letvins_timing.txt"))]
+             ("timing_path", '"%s"' % (os.path.join(a.run_dir, "letvins_timing.txt") if a.save else ""))]
     for i, (s, cam) in enumerate(zip(streams, cameras)):
         cam_file = os.path.join(a.run_dir, "letvins_cam%d.yaml" % i)  # VINS reads camN_calib relative to the config
         with open(cam_file, "w") as f:
@@ -345,7 +349,7 @@ def write_openvins(a, setup, source):
         fail("%s: timeshift_cam_imu (td [s], image clock + td = IMU clock) missing or not a number", config_in)
     stereo = len(streams) == 2
     values = [("max_cameras", 2 if stereo else 1), ("use_stereo", "true" if stereo else "false"),
-              ("record_timing_information", "true"),
+              ("record_timing_information", "true" if a.save else "false"),
               ("record_timing_filepath", '"%s"' % os.path.join(a.run_dir, "openvins_timing.txt"))]
     if a.front_end == "let":
         values.append(("histogram_method", '"NONE"'))  # the maps as LET-NET2 makes them, not equalised
@@ -446,11 +450,13 @@ def main():
     ap.add_argument("--front-end", required=True, choices=["klt", "let"])
     ap.add_argument("--template", required=True)
     ap.add_argument("--run-dir", required=True)
+    ap.add_argument("--save", required=True, choices=["true", "false"], help="true: also the timing files")
     ap.add_argument("--bag", default="")
     ap.add_argument("--input-prefix", default="")
     ap.add_argument("--behind", choices=["letvins", "openvins"], help="loop_fusion: the estimator that feeds it")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args([x for x in argv if ":=" not in x])
+    a.save = a.save == "true"
     if a.input_prefix and not re.match(r"^(/[A-Za-z_][A-Za-z0-9_]*)+$", a.input_prefix):
         fail("--input-prefix %s: a topic namespace like /stereo_vio", a.input_prefix)
     if not os.path.exists(a.template):
@@ -476,7 +482,7 @@ def main():
 
     streams, cameras, extrinsics, frames_info = camera_setup(a.camera, a.bag, a.input_prefix, ros_argv)
     setup = streams, cameras, extrinsics
-    write_frames(a.run_dir, frames_info, source)
+    write_frames(a.run_dir, frames_info, source)  # live_plot.py reads it, saved or not
     if a.estimator == "letvins":
         config = write_letvins(a, setup, source)
         cmd = [find_executable("let_vins", "let_vins_node"), config] + ros_argv

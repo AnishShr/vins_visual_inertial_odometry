@@ -9,6 +9,8 @@
   <arg name="rate" />
   <arg name="record" />       <!-- true: rosbag record the input and the estimate into run_dir/run.bag -->
   <arg name="run_dir" />
+  <arg name="save" />         <!-- true or false: write trajectory.txt and the references' files (odom.txt, gnss.txt,
+                                   groundtruth.txt) in run_dir; the topics are used either way -->
   <arg name="estimate" />     <!-- the estimator's pose topic: recorded, and written to run_dir/trajectory.txt -->
   <arg name="mocap_server" /> <!-- "" or the VRPN server (Motive): its rigid body mocap_body is the ground truth -->
   <arg name="mocap_body" />
@@ -54,25 +56,28 @@
     <include file="$(find vrpn_client_ros)/launch/sample.launch">
       <arg name="server" value="$(arg mocap_server)" />
     </include>
-    <node pkg="stereo_vio" type="pose_to_tum.py" name="gt_to_tum" output="screen">
+    <node if="$(arg save)" pkg="stereo_vio" type="pose_to_tum.py" name="gt_to_tum" output="screen">
       <param name="topic" value="$(arg gt_topic)" />
       <param name="output" value="$(arg run_dir)/groundtruth.txt" />
     </node>
   </group>
 
   <!-- Reference trajectories for eval_runs.py: the Jackal's odometry (TUM, its child frame, base_link) and the GNSS
-       fixes (raw: lat lon alt status std). Each waits for its topic; a topic that never comes leaves the file empty. -->
-  <node if="$(arg odom)" pkg="stereo_vio" type="pose_to_tum.py" name="odom_to_tum" output="screen">
+       fixes (raw: lat lon alt status std). Each waits for its topic; a topic that never comes leaves the file empty.
+       Only with save (the plot reads odom_topic itself). -->
+  <node if="$(eval odom_topic not in ('', 'none') and save == 'true')" pkg="stereo_vio" type="pose_to_tum.py"
+        name="odom_to_tum" output="screen">
     <param name="topic" value="$(arg odom_topic)" />
     <param name="output" value="$(arg run_dir)/odom.txt" />
   </node>
-  <node if="$(arg gnss)" pkg="stereo_vio" type="navsat_to_txt.py" name="gnss_to_txt" output="screen">
+  <node if="$(eval gnss_topic not in ('', 'none') and save == 'true')" pkg="stereo_vio" type="navsat_to_txt.py"
+        name="gnss_to_txt" output="screen">
     <param name="topic" value="$(arg gnss_topic)" />
     <param name="output" value="$(arg run_dir)/gnss.txt" />
   </node>
 
   <!-- The estimate as TUM (timestamp tx ty tz qx qy qz qw), for evo and eval_runs.py -->
-  <node pkg="stereo_vio" type="pose_to_tum.py" name="estimate_to_tum" output="screen">
+  <node if="$(arg save)" pkg="stereo_vio" type="pose_to_tum.py" name="estimate_to_tum" output="screen">
     <param name="topic" value="$(arg estimate)" />
     <param name="output" value="$(arg run_dir)/trajectory.txt" />
   </node>

@@ -65,6 +65,10 @@ with that first estimate, and the map appears up to a second after the first key
 A camera panel stays black when its topic has no images. With `camera:=infra1` or `color`, the right camera panel
 stays empty.
 
+### `eval_runs.py`: `data/runs/<run>/trajectory.txt missing`
+
+The run wasn't saved: runs write no files by default. Run it again with `save:=true run:=<run>`.
+
 ### `loops.txt` is empty
 
 No place was recognised. A loop needs the robot back where it was before, facing the same way, after more than about

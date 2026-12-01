@@ -2,9 +2,10 @@
   <!-- Comparison: LET-VINS or OpenVINS (with or without loop closure) on a recorded bag, recording the Jackal's
        /odometry/filtered next to the estimate, for eval_runs.py. Runs on a roscore of its own, with the bag's clock:
        export ROS_MASTER_URI=http://localhost:11311 first (the launch stops otherwise). Then:
-         roslaunch stereo_vio compare.launch vio:=openvins run:=ov_1 bag:=<bag>
-         roslaunch stereo_vio compare.launch vio:=letvins  run:=lv_1 bag:=<bag> loop:=true
-       then eval_runs.py (config/eval.yaml) on the runs: ov_1 lv_1 lv_1:trajectory_rect.txt (docs/usage.md)
+         roslaunch stereo_vio compare.launch vio:=openvins bag:=<bag>                        (no files)
+         roslaunch stereo_vio compare.launch vio:=openvins bag:=<bag> save:=true run:=ov_1
+         roslaunch stereo_vio compare.launch vio:=letvins  bag:=<bag> save:=true run:=lv_1 loop:=true
+       then eval_runs.py (config/eval.yaml) on the saved runs: ov_1 lv_1 lv_1:trajectory_rect.txt (docs/usage.md)
        bag:=<path> (default data/bags/vio_test_2.bag).
 
        The settings come from the same config files as a live run, read again at each start:
@@ -13,14 +14,17 @@
                          config/let_image.yaml
        The camera calibration comes from the bag's camera_info and /tf_static (vio_start.py reads the bag file).
 
-       Output in data/runs/<run>/: trajectory.txt, odom.txt (/odometry/filtered), camera_frames.yaml, the run's config,
-       timing (view.mp4 with video:=true). Compare runs with eval_runs.py <run> ... (reference: odom = /odometry/filtered).
+       Files: none by default (save false): the plot window and rviz only; the estimator's config goes to
+       /tmp/stereo_vio/<run> (the C++ nodes write their own result files there too). save:=true, record:=true or
+       video:=true write data/runs/<run>/: trajectory.txt, odom.txt (/odometry/filtered), camera_frames.yaml, the run's
+       config, timing (+ view.mp4, run.bag). Compare saved runs with eval_runs.py <run> ... (reference: odom).
        The launch ends when the bag ends (bag_play is required): an estimator that has fallen behind loses the rest, so
        replay on AC power, or slower with rate:=0.5.
-       run has no default: a fixed name would overwrite the last run's files. Give each run a new name.
+       With save:=true, give each run a new name (run:=...): the default, the estimator's name, is overwritten each time.
        GNSS is off: the bag's /gps/fix is a plain fix without RTK (and gps_common/GPSFix, which gnss.txt can't read). -->
   <arg name="vio" />                          <!-- letvins | openvins -->
-  <arg name="run" />                          <!-- the run's folder in data/runs; a new name each run -->
+  <arg name="run" default="$(arg vio)" />     <!-- the run's name: its folder in data/runs with save (a new name each run) -->
+  <arg name="save" default="false" />         <!-- true: the run's files in data/runs/<run>, for eval_runs.py -->
   <arg name="data" default="$(find stereo_vio)/../../../data" />  <!-- data/ in the repository (next to catkin_ws) -->
   <arg name="bag" default="$(arg data)/bags/vio_test_2.bag" />
   <arg name="camera" default="stereo" />      <!-- stereo (infra1/2 + IMU) | infra1 (left infrared + IMU) -->
@@ -30,12 +34,14 @@
   <arg name="transport" default="raw" />      <!-- raw: the bag has raw images | compressed: a run.bag of a Wi-Fi run -->
   <arg name="rate" default="1.0" />           <!-- bag playback rate -->
   <arg name="plot" default="true" />          <!-- live view: tracking image + top view against odom_topic -->
-  <arg name="video" default="false" />        <!-- true, with plot: record it to data/runs/<run>/view.mp4 -->
-  <arg name="record" default="false" />       <!-- rosbag the input again + the estimate to run.bag (2.6 GB here) -->
+  <arg name="video" default="false" />        <!-- true, with plot: record it to data/runs/<run>/view.mp4 (saves the run) -->
+  <arg name="record" default="false" />       <!-- rosbag the input again + the estimate to run.bag (2.6 GB here; saves the run) -->
   <arg name="rviz" default="false" />         <!-- rviz/view.rviz: map, poses, camera + tracking images -->
-  <arg name="odom_topic" default="/odometry/filtered" />  <!-- reference -> odom.txt; none: off -->
+  <arg name="odom_topic" default="/odometry/filtered" />  <!-- reference: the plot's, and odom.txt with save; none: off -->
   <arg name="gnss_topic" default="none" />    <!-- a NavSatFix topic -> gnss.txt, once a bag has RTK fixes -->
   <arg name="loop" default="false" />         <!-- true: loop closure behind the estimator, /loop_fusion/odometry_rect -> trajectory_rect.txt -->
+  <arg name="keep_files" value="$(eval str(save).lower() in ('true', '1') or str(record).lower() in ('true', '1')
+                                       or str(video).lower() in ('true', '1'))" />
   <arg name="check_vio" value="$(eval {'letvins': 1, 'openvins': 1}[vio])" />  <!-- stops on a typo in vio -->
   <!-- Stops unless the roscore is this machine's own: a replay publishes the bag's /tf, /clock and odometry, which must
        never reach the Jackal's roscore. Natively: export ROS_MASTER_URI=http://localhost:11311 in this terminal first. -->
@@ -45,6 +51,7 @@
   <include file="$(find stereo_vio)/launch/include/$(arg vio).launch">
     <arg name="camera" value="$(arg camera)" />
     <arg name="run" value="$(arg run)" />
+    <arg name="save" value="$(arg keep_files)" />
     <arg name="data" value="$(arg data)" />
     <arg name="bag" value="$(arg bag)" />
     <arg name="rate" value="$(arg rate)" />

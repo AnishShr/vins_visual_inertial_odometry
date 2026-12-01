@@ -34,6 +34,9 @@ distributions or machines.
   vio_camera_link`), never `camera_link` (it has a parent in the Jackal's tree). `vio_map.py`: the visual map from the
   keyframe points (+ pose-graph-corrected with loop closure). The evaluation compares `base_link` (via `/tf_static`)
   with the odometry, start-aligned, horizontal errors.
+- No files by default, live and on bags (`save:=false`: the estimator's config and camera_frames.yaml go to
+  `/tmp/stereo_vio/<run>`; the C++ nodes' own vio.csv / loop_fusion results land there too). `save:=true`, or
+  `record:=true` / `video:=true` (bags), write `data/runs/<run>`; `eval_runs.py` needs saved runs.
 - Views: live = rviz (`rviz/view.rviz`, image topics `/stereo_vio/view/*` remapped in `launch/include/input.launch`);
   `compare.launch` = `live_plot.py` (matplotlib, vs the odometry, `view.mp4`).
 - Plots: reference thick solid black; estimators thin, in yellow, blue, red, pink, brown (`eval.yaml` `colors`).
@@ -61,7 +64,7 @@ for f in catkin_ws/src/stereo_vio/scripts/*.py setup_workspace.py; do python3 -m
 ./setup_workspace.py --config setup.yaml                 # or a step: check | sources | onnxruntime | build
 source catkin_ws/devel/setup.bash
 export ROS_MASTER_URI=http://localhost:11311 ROS_IP=127.0.0.1   # replays
-roslaunch stereo_vio compare.launch vio:=openvins run:=<name> bag:=<bag> [loop:=true]
+roslaunch stereo_vio compare.launch vio:=openvins bag:=<bag> save:=true run:=<name> [loop:=true]
 rosrun stereo_vio eval_runs.py --config $(rospack find stereo_vio)/config/eval.yaml <name> [<name>:trajectory_rect.txt]
 roslaunch stereo_vio letvins_loop.launch                 # live, ROS_MASTER_URI = the Jackal (or openvins*, letvins)
 ```

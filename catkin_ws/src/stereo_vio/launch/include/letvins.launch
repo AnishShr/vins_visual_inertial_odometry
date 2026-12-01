@@ -36,7 +36,9 @@
   <arg name="pose_settings" default="$(find stereo_vio)/config/pose_output.yaml" />
   <arg name="data" default="$(find stereo_vio)/../../../data" />  <!-- data/ in the repository (next to catkin_ws) -->
 
-  <arg name="run_dir" value="$(arg data)/runs/$(arg run)" />
+  <arg name="save" default="true" />    <!-- false: no run files (the estimator's config only, in /tmp/stereo_vio/<run>) -->
+  <arg name="save_on" value="$(eval 'true' if str(save).lower() in ('true', '1') else 'false')" />
+  <arg name="run_dir" value="$(eval (data + '/runs/' if save_on == 'true' else '/tmp/stereo_vio/') + run)" />
   <arg name="prefix" value="$(eval '/stereo_vio' if transport == 'compressed' else '')" />
   <arg name="check" value="$(eval {'color': 1, 'infra1': 1, 'stereo': 1}[camera] + {'let': 1, 'klt': 1}[front_end]
                                   + {'compressed': 1, 'raw': 1}[transport]
@@ -52,6 +54,7 @@
     <arg name="rate" value="$(arg rate)" />
     <arg name="record" value="$(arg record)" />
     <arg name="run_dir" value="$(arg run_dir)" />
+    <arg name="save" value="$(arg save_on)" />
     <arg name="estimate" value="/let_vins_estimator/odometry" />
     <arg name="mocap_server" value="$(arg mocap_server)" />
     <arg name="mocap_body" value="$(arg mocap_body)" />
@@ -66,7 +69,7 @@
 
   <node pkg="stereo_vio" type="vio_start.py" name="let_vins_estimator" output="screen" required="true"
         args="letvins --camera $(arg camera) --front-end $(arg front_end) --template $(arg settings)
-              --run-dir $(arg run_dir) --bag=$(arg bag) --input-prefix=$(arg prefix)" />
+              --run-dir $(arg run_dir) --save $(arg save_on) --bag=$(arg bag) --input-prefix=$(arg prefix)" />
 
   <!-- loop:=true: loop_fusion, started by its own vio_start.py (it writes run_dir/loop_fusion.yaml from cam0's
        camera_info and config/loop_fusion.yaml, then becomes loop_fusion_node). It reads LET-VINS's VINS-Fusion topics.
@@ -74,7 +77,7 @@
   <group if="$(arg loop_on)">
     <node pkg="stereo_vio" type="vio_start.py" name="loop_fusion" output="screen"
           args="loop_fusion --behind letvins --camera $(arg camera) --front-end $(arg front_end)
-                --template $(arg loop_settings) --run-dir $(arg run_dir) --bag=$(arg bag) --input-prefix=$(arg prefix)">
+                --template $(arg loop_settings) --run-dir $(arg run_dir) --save $(arg save_on) --bag=$(arg bag) --input-prefix=$(arg prefix)">
       <remap from="/vins_estimator/odometry" to="/let_vins_estimator/odometry" />
       <remap from="/vins_estimator/keyframe_pose" to="/let_vins_estimator/keyframe_pose" />
       <remap from="/vins_estimator/extrinsic" to="/let_vins_estimator/extrinsic" />
@@ -82,7 +85,7 @@
       <remap from="/vins_estimator/margin_cloud" to="/let_vins_estimator/margin_cloud" />
     </node>
     <!-- the loop-corrected odometry as TUM, like trajectory.txt (the IMU's pose in LET-VINS's world frame) -->
-    <node pkg="stereo_vio" type="pose_to_tum.py" name="loop_to_tum" output="screen">
+    <node if="$(arg save_on)" pkg="stereo_vio" type="pose_to_tum.py" name="loop_to_tum" output="screen">
       <param name="topic" value="/loop_fusion/odometry_rect" />
       <param name="output" value="$(arg run_dir)/trajectory_rect.txt" />
     </node>

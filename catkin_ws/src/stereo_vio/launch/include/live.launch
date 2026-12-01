@@ -9,8 +9,10 @@
          /stereo_vio/odometry, /stereo_vio/path              the estimator's own estimate
          /stereo_vio/odometry_loop, /stereo_vio/path_loop    with loop closure (loop:=true)
        and the visual map (vio_map.py): /stereo_vio/map, map_points (+ map_loop, path_graph with loop:=true).
-       The run folder (data/runs/<run>, overwritten at each start) holds the estimator's config, trajectory.txt
-       (+ trajectory_rect.txt) and timing.
+       Files: none by default (save false): the estimator's config goes to /tmp/stereo_vio/<run> (the C++ nodes write
+       their own result files there too). save:=true or record:=true keep the run in data/runs/<run> (overwritten at
+       each start): the config, trajectory.txt (+ trajectory_rect.txt), timing, the references' files (odom.txt with
+       odom_topic, ...) and run.bag with record.
 
        The settings come from the config files, read again at each start (edit them; no rebuild):
          vio:=letvins    config/letvins.yaml
@@ -20,7 +22,8 @@
        The camera calibration (intrinsics, camera-IMU extrinsics) comes from the live camera_info and /tf_static
        (vio_start.py). -->
   <arg name="vio" />                          <!-- letvins | openvins -->
-  <arg name="run" />                          <!-- the run's folder in data/runs (overwritten at each start) -->
+  <arg name="run" />                          <!-- the run's folder (overwritten at each start) -->
+  <arg name="save" />                         <!-- true: keep the run's files in data/runs/<run>; false: none -->
   <arg name="camera" default="stereo" />      <!-- stereo (infra1/2 + IMU) | infra1 (left infrared + IMU) | color -->
   <arg name="front_end" />                    <!-- letvins: let (LET-NET2) | klt (plain VINS-Fusion);
                                                    openvins: klt (stock) | let (on LET-NET2's maps) -->
@@ -33,11 +36,13 @@
   <arg name="mocap_server" default="" />      <!-- VRPN server (Motive), e.g. <Motive PC IP>; "": none -->
   <arg name="mocap_body" default="jackal" />
   <arg name="loop" />                         <!-- true: loop closure behind the estimator, /stereo_vio/odometry_loop -->
+  <arg name="keep_files" value="$(eval str(save).lower() in ('true', '1') or str(record).lower() in ('true', '1'))" />
   <arg name="check_vio" value="$(eval {'letvins': 1, 'openvins': 1}[vio])" />  <!-- stops on a typo in vio -->
 
   <include file="$(find stereo_vio)/launch/include/$(arg vio).launch">
     <arg name="camera" value="$(arg camera)" />
     <arg name="run" value="$(arg run)" />
+    <arg name="save" value="$(arg keep_files)" />
     <arg name="front_end" value="$(arg front_end)" />
     <arg name="transport" value="$(arg transport)" />
     <arg name="plot" value="false" />          <!-- live_plot.py (matplotlib) is compare.launch's view -->

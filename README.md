@@ -115,10 +115,13 @@ In a new terminal, on a roscore of its own:
 ```bash
 export ROS_MASTER_URI=http://localhost:11311 ROS_IP=127.0.0.1
 rospack find stereo_vio
-roslaunch stereo_vio compare.launch vio:=openvins run:=ov_1 bag:=/path/to/bag.bag                # OpenVINS
-roslaunch stereo_vio compare.launch vio:=letvins  run:=lv_1 bag:=/path/to/bag.bag loop:=true     # LET-VINS + loop closure
+roslaunch stereo_vio compare.launch vio:=openvins bag:=/path/to/bag.bag                            # watch only, no files
+roslaunch stereo_vio compare.launch vio:=openvins bag:=/path/to/bag.bag save:=true run:=ov_1             # OpenVINS, saved
+roslaunch stereo_vio compare.launch vio:=letvins  bag:=/path/to/bag.bag save:=true run:=lv_1 loop:=true  # LET-VINS + loop closure, saved
 rosrun stereo_vio eval_runs.py --config $(rospack find stereo_vio)/config/eval.yaml ov_1 lv_1 lv_1:trajectory_rect.txt
 ```
+
+Runs write no files unless `save:=true`; `eval_runs.py` compares saved runs.
 
 All the arguments of `compare.launch`: [Comparison against the Jackal's odometry](#comparison-against-the-jackals-odometry-bags).
 
@@ -143,6 +146,9 @@ They publish `camera_link`'s pose in `vio_odom` (pinned where `camera_link` star
 `/stereo_vio/odometry` (raw VIO) and, with loop closure, `/stereo_vio/odometry_loop`, each with a `nav_msgs/Path`.
 They also publish the visual map, `/stereo_vio/map` (and `/stereo_vio/map_loop`, corrected by the pose graph).
 
+By default that is all a live run does: no recording, no plot window, no video, no files in `data/`. `save:=true`
+keeps the run's files (trajectory, timing) in `data/runs/<run>`.
+
 rviz opens with them (`rviz:=false` for none):
 - the map and the camera's poses in `vio_odom`, following the camera;
 - the left and right camera images;
@@ -154,19 +160,20 @@ See [docs/usage.md](docs/usage.md#the-live-view-rviz).
 ## Comparison against the Jackal's odometry (bags)
 
 `compare.launch` runs either estimator, with or without loop closure, on a recorded bag (on a roscore of its own,
-never the Jackal's); `eval_runs.py` compares the runs with `/odometry/filtered`:
+never the Jackal's), with the plot window against `/odometry/filtered`. It writes no files unless `save:=true`.
+`eval_runs.py` compares saved runs with `/odometry/filtered`:
 
 ```bash
 export ROS_MASTER_URI=http://localhost:11311 ROS_IP=127.0.0.1
-roslaunch stereo_vio compare.launch vio:=openvins run:=ov_1 bag:=/path/to/bag.bag
-roslaunch stereo_vio compare.launch vio:=letvins  run:=lv_loop_1 bag:=/path/to/bag.bag loop:=true
+roslaunch stereo_vio compare.launch vio:=openvins bag:=/path/to/bag.bag save:=true run:=ov_1
+roslaunch stereo_vio compare.launch vio:=letvins  bag:=/path/to/bag.bag save:=true run:=lv_loop_1 loop:=true
 rosrun stereo_vio eval_runs.py --config $(rospack find stereo_vio)/config/eval.yaml ov_1 lv_loop_1 lv_loop_1:trajectory_rect.txt
 ```
 
-Every argument, with its default (`vio`, `run` have none; `front_end`'s depends on `vio`):
+Every argument, with its default (`vio` has none; `run`'s is `vio`'s value, `front_end`'s depends on `vio`):
 
 ```bash
-roslaunch stereo_vio compare.launch vio:=letvins run:=lv_2 bag:=/path/to/bag.bag \
+roslaunch stereo_vio compare.launch vio:=letvins run:=letvins bag:=/path/to/bag.bag save:=false \
   loop:=false camera:=stereo front_end:=let transport:=raw rate:=1.0 \
   plot:=true video:=false rviz:=false record:=false \
   odom_topic:=/odometry/filtered gnss_topic:=none data:=$HOME/vins_visual_inertial_odometry/data
@@ -175,19 +182,20 @@ roslaunch stereo_vio compare.launch vio:=letvins run:=lv_2 bag:=/path/to/bag.bag
 | argument | default | what |
 |---|---|---|
 | `vio` | required | `letvins` or `openvins` |
-| `run` | required | the run's folder, `data/runs/<run>`; a new name each run (an old one is overwritten) |
+| `run` | the `vio` value | the run's name: with `save`, its folder `data/runs/<run>`; a new name each saved run (an old one is overwritten) |
+| `save` | `false` | `true`: write the run's files to `data/runs/<run>` (trajectory, odometry, config, timing), for `eval_runs.py`. `false`: no files (the estimator's config goes to `/tmp/stereo_vio/<run>`) |
 | `bag` | `data/bags/vio_test_2.bag` | the bag to play |
-| `loop` | `false` | `true`: loop closure + pose graph; the loop-closed estimate goes to `trajectory_rect.txt` (evaluate it as `<run>:trajectory_rect.txt`) |
+| `loop` | `false` | `true`: loop closure + pose graph; with `save`, the loop-closed estimate goes to `trajectory_rect.txt` (evaluate it as `<run>:trajectory_rect.txt`) |
 | `camera` | `stereo` | `stereo` (infra1/2 + IMU) or `infra1` (left infrared + IMU) |
 | `front_end` | `let` (letvins), `klt` (openvins) | LET-VINS: `let` (LET-NET2) or `klt` (plain VINS-Fusion); OpenVINS: `klt` (stock) or `let` (on LET-NET2's maps) |
 | `transport` | `raw` | `compressed` for a bag of the Jackal's JPEG topics (a `run.bag` recorded over Wi-Fi) |
 | `rate` | `1.0` | playback rate; `0.5` if the estimator falls behind |
 | `plot` | `true` | window: tracking image + top view of the estimate against the odometry |
-| `video` | `false` | with `plot`: record that window to `view.mp4` |
+| `video` | `false` | with `plot`: record that window to `view.mp4` (saves the run) |
 | `rviz` | `false` | rviz: map, poses, camera and tracking images |
-| `record` | `false` | rosbag the input and the estimate to `run.bag` |
-| `odom_topic` | `/odometry/filtered` | the reference, written to `odom.txt` (`none`: off) |
-| `gnss_topic` | `none` | a `sensor_msgs/NavSatFix` topic, written to `gnss.txt` |
+| `record` | `false` | rosbag the input and the estimate to `run.bag` (saves the run) |
+| `odom_topic` | `/odometry/filtered` | the reference: drawn in the plot window; with `save`, written to `odom.txt` (`none`: off) |
+| `gnss_topic` | `none` | a `sensor_msgs/NavSatFix` topic; with `save`, written to `gnss.txt` |
 | `data` | the repository's `data/` | where `runs/` go |
 
 More: [docs/usage.md](docs/usage.md) (outputs, evaluation), [docs/configuration.md](docs/configuration.md) (the

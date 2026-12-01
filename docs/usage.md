@@ -66,11 +66,22 @@ roslaunch stereo_vio letvins.launch             # LET-VINS
 roslaunch stereo_vio letvins_loop.launch        # LET-VINS + loop closure
 ```
 
-One at a time. No reference or ground truth, nothing recorded. rviz opens with the map, the poses and the images
-([The live view](#the-live-view-rviz); `rviz:=false` for none, e.g. over ssh without a display). Each writes its run
-folder, `data/runs/<launch name>` (overwritten at each start): the config it used, its trajectory and timing.
-Arguments: `camera`, `front_end`, `transport`, `rviz`, `record`, `odom_topic`, `run`
-([configuration.md](configuration.md#launch-arguments)). For example, to record a live run for comparing later:
+One at a time. By default a live run is rviz and the published topics only:
+- no reference or ground truth;
+- no recording, no video, no plot window;
+- no files in `data/`.
+
+rviz opens with the map, the poses and the images ([The live view](#the-live-view-rviz); `rviz:=false` for none,
+e.g. over ssh without a display).
+
+The estimator still needs its config as a file. It goes to `/tmp/stereo_vio/<launch name>`. LET-VINS and
+`loop_fusion` also write a few result files of their own there: `vio.csv`, `vio_loop.csv`, and `loop_fusion`'s results
+when it stops. They are overwritten at the next start and gone after a reboot.
+
+Arguments: `camera`, `front_end`, `transport`, `rviz`, `save`, `record`, `odom_topic`, `run`
+([configuration.md](configuration.md#launch-arguments)). To keep a run, `save:=true` writes `data/runs/<run>`: the
+config, the trajectory and the timing ([What a run writes](#6-what-a-run-writes-datarunsrun)). `record:=true`
+implies it. For example, to record a live run for comparing later:
 `roslaunch stereo_vio letvins_loop.launch run:=hall_1 record:=true odom_topic:=/odometry/filtered`.
 
 LET-VINS runs LET-NET2 on the GPU (`let_device: "cuda"` in `config/letvins.yaml`). If the GPU libraries are missing it
@@ -196,23 +207,28 @@ the robot standing still for a few seconds.
 
 ## 5. Comparison against the Jackal's odometry (bags)
 
-`compare.launch` runs an estimator on a recorded bag and records the Jackal's `/odometry/filtered` next to its
-estimate; `eval_runs.py` then compares them. It needs a roscore of its own: a replay publishes the bag's `/tf`,
-`/clock` and odometry, which must never reach the Jackal's roscore, so `compare.launch` stops unless `ROS_MASTER_URI`
-is this machine.
+`compare.launch` runs an estimator on a recorded bag, with the Jackal's `/odometry/filtered` next to its estimate.
+It needs a roscore of its own: a replay publishes the bag's `/tf`, `/clock` and odometry, which must never reach the
+Jackal's roscore, so `compare.launch` stops unless `ROS_MASTER_URI` is this machine.
+
+By default it writes no files: the plot window (and rviz with `rviz:=true`) only, as a live run. To evaluate runs
+with `eval_runs.py`, save them: `save:=true` and a new `run:=` name each time. Their files go to `data/runs/<run>`.
 
 ```bash
 export ROS_MASTER_URI=http://localhost:11311 ROS_IP=127.0.0.1
-roslaunch stereo_vio compare.launch vio:=openvins run:=ov_1      bag:=/home/ims/vio_test.bag
-roslaunch stereo_vio compare.launch vio:=openvins run:=ov_loop_1 bag:=/home/ims/vio_test.bag loop:=true
-roslaunch stereo_vio compare.launch vio:=letvins  run:=lv_1      bag:=/home/ims/vio_test.bag
-roslaunch stereo_vio compare.launch vio:=letvins  run:=lv_loop_1 bag:=/home/ims/vio_test.bag loop:=true
+roslaunch stereo_vio compare.launch vio:=openvins bag:=/home/ims/vio_test.bag                    # watch only, no files
+roslaunch stereo_vio compare.launch vio:=openvins bag:=/home/ims/vio_test.bag save:=true run:=ov_1
+roslaunch stereo_vio compare.launch vio:=openvins bag:=/home/ims/vio_test.bag save:=true run:=ov_loop_1 loop:=true
+roslaunch stereo_vio compare.launch vio:=letvins  bag:=/home/ims/vio_test.bag save:=true run:=lv_1
+roslaunch stereo_vio compare.launch vio:=letvins  bag:=/home/ims/vio_test.bag save:=true run:=lv_loop_1 loop:=true
 rosrun stereo_vio eval_runs.py --config $(rospack find stereo_vio)/config/eval.yaml \
   ov_1 lv_1 ov_loop_1:trajectory_rect.txt lv_loop_1:trajectory_rect.txt
 ```
 
-- `vio:=` (`openvins` or `letvins`) and `run:=` (the run's folder, `data/runs/<run>`, a new name each time) are
-  required. Write them exactly so: `name:=value`, no spaces.
+- `vio:=` (`openvins` or `letvins`) is required. `run:=` names the run (default: the estimator's name). Write them
+  exactly so: `name:=value`, no spaces.
+- Files only with `save:=true`, or with `record:=true` (`run.bag`) or `video:=true` (`view.mp4`), which save the run
+  too. Without saving, the estimator's config goes to `/tmp/stereo_vio/<run>`, as live.
 - The launch starts its own roscore, plays the bag (after 5 s) and ends when the bag ends.
 - A window shows the tracking image next to a top view of the estimate against `/odometry/filtered` (`plot:=false` to
   skip it). With `loop:=true` the loop-corrected track is drawn dashed.
@@ -245,6 +261,9 @@ table says when each estimate started (`1 at +4.3 s`); if the robot stood still 
 truth.
 
 ## 6. What a run writes (`data/runs/<run>/`)
+
+Only saved runs write these: `save:=true`, or `record:=true` (live and bags) or `video:=true` (bags). Otherwise there
+are no files in `data/`; the estimator's config is in `/tmp/stereo_vio/<run>`.
 
 | file | |
 |---|---|
