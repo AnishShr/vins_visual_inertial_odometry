@@ -115,10 +115,12 @@ In a new terminal, on a roscore of its own:
 ```bash
 export ROS_MASTER_URI=http://localhost:11311 ROS_IP=127.0.0.1
 rospack find stereo_vio
-roslaunch stereo_vio compare.launch vio:=<vio_method:openvins/letvins> run:=<your_run_name> bag:=/path/to/bag.bag loop:=<true/false>
-roslaunch stereo_vio compare.launch vio:=openvins run:=ov_1 bag:=/path/to/bag.bag loop:=true # For enabling loop closure with openVins (any vio can be used)
-rosrun stereo_vio eval_runs.py --config $(rospack find stereo_vio)/config/eval.yaml ov_1 lv_1
+roslaunch stereo_vio compare.launch vio:=openvins run:=ov_1 bag:=/path/to/bag.bag                # OpenVINS
+roslaunch stereo_vio compare.launch vio:=letvins  run:=lv_1 bag:=/path/to/bag.bag loop:=true     # LET-VINS + loop closure
+rosrun stereo_vio eval_runs.py --config $(rospack find stereo_vio)/config/eval.yaml ov_1 lv_1 lv_1:trajectory_rect.txt
 ```
+
+All the arguments of `compare.launch`: [Comparison against the Jackal's odometry](#comparison-against-the-jackals-odometry-bags).
 
 With LET-NET2 on the GPU, the LET-VINS log shows `LET-NET2 model ... on cuda` and `nvidia-smi` lists
 `let_vins_node`.
@@ -160,6 +162,36 @@ roslaunch stereo_vio compare.launch vio:=openvins run:=ov_1 bag:=/path/to/bag.ba
 roslaunch stereo_vio compare.launch vio:=letvins  run:=lv_loop_1 bag:=/path/to/bag.bag loop:=true
 rosrun stereo_vio eval_runs.py --config $(rospack find stereo_vio)/config/eval.yaml ov_1 lv_loop_1 lv_loop_1:trajectory_rect.txt
 ```
+
+Every argument, with its default (`vio`, `run` have none; `front_end`'s depends on `vio`):
+
+```bash
+roslaunch stereo_vio compare.launch vio:=letvins run:=lv_2 bag:=/path/to/bag.bag \
+  loop:=false camera:=stereo front_end:=let transport:=raw rate:=1.0 \
+  plot:=true video:=false rviz:=false record:=false \
+  odom_topic:=/odometry/filtered gnss_topic:=none data:=$HOME/vins_visual_inertial_odometry/data
+```
+
+| argument | default | what |
+|---|---|---|
+| `vio` | required | `letvins` or `openvins` |
+| `run` | required | the run's folder, `data/runs/<run>`; a new name each run (an old one is overwritten) |
+| `bag` | `data/bags/vio_test_2.bag` | the bag to play |
+| `loop` | `false` | `true`: loop closure + pose graph; the loop-closed estimate goes to `trajectory_rect.txt` (evaluate it as `<run>:trajectory_rect.txt`) |
+| `camera` | `stereo` | `stereo` (infra1/2 + IMU) or `infra1` (left infrared + IMU) |
+| `front_end` | `let` (letvins), `klt` (openvins) | LET-VINS: `let` (LET-NET2) or `klt` (plain VINS-Fusion); OpenVINS: `klt` (stock) or `let` (on LET-NET2's maps) |
+| `transport` | `raw` | `compressed` for a bag of the Jackal's JPEG topics (a `run.bag` recorded over Wi-Fi) |
+| `rate` | `1.0` | playback rate; `0.5` if the estimator falls behind |
+| `plot` | `true` | window: tracking image + top view of the estimate against the odometry |
+| `video` | `false` | with `plot`: record that window to `view.mp4` |
+| `rviz` | `false` | rviz: map, poses, camera and tracking images |
+| `record` | `false` | rosbag the input and the estimate to `run.bag` |
+| `odom_topic` | `/odometry/filtered` | the reference, written to `odom.txt` (`none`: off) |
+| `gnss_topic` | `none` | a `sensor_msgs/NavSatFix` topic, written to `gnss.txt` |
+| `data` | the repository's `data/` | where `runs/` go |
+
+More: [docs/usage.md](docs/usage.md) (outputs, evaluation), [docs/configuration.md](docs/configuration.md) (the
+settings files).
 
 ## Documentation
 
